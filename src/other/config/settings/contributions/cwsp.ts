@@ -8,6 +8,9 @@
  *   open-for-share / inbound modes, byte transport hint.
  *   2026-07-21f: Capacitor files landing (app/Downloads/SAF) + staging root
  *   options; Show paths / Choose SAF (app-private dirs are invisible in Files).
+ *   2026-12-15: Desktop files storage — Temp / Dest directories as text fields
+ *   (no SAF picker in a browser; RAMDisk allowed), DST wording, and the "Send?"
+ *   popup wording for `filesOpenForShareMode`.
  */
 import {
     registerSettingsContribution,
@@ -155,24 +158,36 @@ const clipboardFields = (): SettingsPanelChild[] => [
  * INVARIANT: never overload clipboard prompt fields — separate shell.files*.
  */
 const filesTransferFields = (ctx: SettingsContributionContext): SettingsPanelChild[] => {
+    const isMobile = ctx.surface === "capacitor" || ctx.surface === "native";
     const fields: SettingsPanelChild[] = [
         "Files transfer",
         settingsHint(
-            "Open-with / share-target and files:offer use these knobs. Empty destinations open a peer picker. Wildcards (`*`) need Allow share to all."
+            isMobile
+                ? "Open-with / share-target and files:offer use these knobs. Empty destinations fall back to fleet peers. Wildcards (`*`) need Allow share to all."
+                : "Open-with / share-target and files:offer use these knobs. Nothing leaves this device without DST — set them here. Wildcards (`*`) need Allow share to all."
         ),
         settingsCheckboxField("Accept inbound files", "shell.acceptInboundFilesData"),
         settingsTextField(
-            "Default destination ids",
+            "Send / share destinations (DST)",
             "shell.filesShareDestinationIds",
-            "L-196;L-210 (empty = picker)"
+            "L-196;L-210"
         ),
         settingsHint(MULTI_VALUE_HINT),
         settingsCheckboxField("Allow share to all (*)", "shell.filesAllowShareToAll"),
         settingsHint("SECURITY: off by default — blocks accidental fleet-wide files:offer fan-out."),
-        settingsSelectField("Open for share", "shell.filesOpenForShareMode", [
-            ["auto", "Auto — offer when destinations are set"],
-            ["manual", "Manual — always ask for destinations"]
-        ]),
+        settingsSelectField(
+            "Open for share",
+            "shell.filesOpenForShareMode",
+            isMobile
+                ? [
+                      ["auto", "Auto — offer when destinations are set"],
+                      ["manual", "Manual — always ask for destinations"]
+                  ]
+                : [
+                      ["auto", "Auto — send as soon as DST are set"],
+                      ["manual", "Ask — “Send?” popup (PiP / overlay) before sending"]
+                  ]
+        ),
         settingsSelectField("Inbound accept", "shell.filesInboundMode", [
             ["ask", "Ask — Accept / Decline prompt"],
             ["auto", "Auto — accept into landing folder"]
@@ -197,7 +212,7 @@ const filesTransferFields = (ctx: SettingsContributionContext): SettingsPanelChi
 
     // WHY: Cap-only storage — app-private dirs are invisible in system Files;
     // user must pick Downloads/SAF or use Show paths / Share README.
-    if (ctx.surface === "capacitor" || ctx.surface === "native") {
+    if (isMobile) {
         const safHint = document.createElement("p");
         safHint.className = "field-hint";
         safHint.setAttribute("data-files-saf-uri", "1");
@@ -260,6 +275,32 @@ const filesTransferFields = (ctx: SettingsContributionContext): SettingsPanelChi
         );
     }
 
+    // WHY: desktop has no SAF picker and the browser folder APIs cannot hand back a
+    // usable path, so Temp / Dest are typed. A RAMDisk (`R:\cwsp`) is a valid target.
+    // The public Control SPA has no local files-hub, so it must not show these — but a
+    // desktop-hosted page always does, whatever origin it is opened from.
+    if (!isMobile && (isDesktopSettingsHost() || !isPublicCwspControlSpa())) {
+        fields.push(
+            "Files storage (Desktop)",
+            settingsTextField(
+                "Temp directory (staging + blobs)",
+                "shell.filesTempDir",
+                "R:\\cwsp-temp (empty = system temp)"
+            ),
+            settingsHint(
+                "Absolute path. Outgoing files are staged here and published batches are stored here — a RAMDisk works. Applies to the next transfer; an unusable path falls back to the system temp."
+            ),
+            settingsTextField(
+                "Destination directory (received files)",
+                "shell.filesDestDir",
+                "D:\\Inbox (empty = system temp)"
+            ),
+            settingsHint(
+                "Absolute path where accepted files land (a dropped Accept resumes there too). Applies to the next incoming transfer."
+            )
+        );
+    }
+
     return fields;
 };
 
@@ -310,6 +351,34 @@ const crxControlPairingFields = (): SettingsPanelChild[] => {
             "Opens a pairing dialog (public token + 20s device code from Neutralino). Persistent session authorizes Copy & Share / Paste by CWSP and CWSP tab sync."
         )
     ];
+};
+
+/**
+ * True when this page talks to a desktop Node backend — Neutralino, WebNative, or the
+ * browser PWA the control server serves (it injects `__CWSP_CONTROL_AUTH__` into
+ * index.html). WHY: the PWA can be opened through an https origin (TLS proxy / LAN
+ * host), and `isPublicCwspControlSpa()` would then mistake it for the public Control
+ * SPA and hide the desktop files-storage fields.
+ */
+const isDesktopSettingsHost = (): boolean => {
+    try {
+        const g = globalThis as {
+            __CWS_WEBNATIVE_BOOT__?: boolean;
+            __CWS_NEUTRALINO_BOOT__?: boolean;
+            __WEBNATIVE_AUTH__?: unknown;
+            __NEUTRALINO_AUTH__?: unknown;
+            __CWSP_CONTROL_AUTH__?: unknown;
+        };
+        return Boolean(
+            g.__CWS_WEBNATIVE_BOOT__ ||
+                g.__CWS_NEUTRALINO_BOOT__ ||
+                g.__WEBNATIVE_AUTH__ ||
+                g.__NEUTRALINO_AUTH__ ||
+                g.__CWSP_CONTROL_AUTH__
+        );
+    } catch {
+        return false;
+    }
 };
 
 /**

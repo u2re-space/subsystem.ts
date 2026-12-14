@@ -253,6 +253,12 @@ const readDesktopControlAuth = (): WebnativeAuth | null => {
         const g = globalThis as unknown as {
             __WEBNATIVE_AUTH__?: WebnativeAuth;
             __NEUTRALINO_AUTH__?: WebnativeAuth;
+            /**
+             * Injected by the Node control server into the index.html it serves (PWA).
+             * The page origin IS that backend — 127.0.0.1 would be the viewer's own
+             * loopback when the PWA is opened from a LAN host / https origin.
+             */
+            __CWSP_CONTROL_AUTH__?: { port?: number; key?: string };
             __CWSP_CONTROL_VIA__?: string;
             __CWSP_CONTROL_SOURCE__?: {
                 host?: string;
@@ -262,6 +268,19 @@ const readDesktopControlAuth = (): WebnativeAuth | null => {
                 scheme?: string;
             };
         };
+        const injected = g.__CWSP_CONTROL_AUTH__;
+        if (injected && typeof injected.port === "number") {
+            const origin = String(location?.origin || "");
+            if (origin && origin !== "null" && /^https?:$/i.test(String(location?.protocol || ""))) {
+                const url = new URL(origin);
+                return {
+                    port: Number(url.port) || injected.port,
+                    key: String(injected.key || ""),
+                    host: url.hostname,
+                    scheme: url.protocol === "https:" ? "https" : "http"
+                };
+            }
+        }
         const src = g.__CWSP_CONTROL_SOURCE__;
         const via = String(g.__CWSP_CONTROL_VIA__ || "");
         // WHY: Capacitor L-210 SoT must not fall back to stale Neutralino L-110 auth.
@@ -714,6 +733,10 @@ const pushWebnativeSettingsPatch = async (settings: AppSettings): Promise<boolea
                     .toLowerCase();
                 return v === "cache" || v === "external" ? v : "app";
             })(),
+            // WHY: desktop Temp / Dest are absolute paths typed in Settings (RAMDisk ok).
+            // The Node files-hub resolves them at construction; unusable values fall back.
+            filesTempDir: String((shell as { filesTempDir?: string }).filesTempDir || "").trim(),
+            filesDestDir: String((shell as { filesDestDir?: string }).filesDestDir || "").trim(),
             acceptInboundFilesData:
                 (shell as { acceptInboundFilesData?: boolean }).acceptInboundFilesData !== false
         },

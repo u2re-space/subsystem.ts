@@ -340,6 +340,19 @@ export type ShellSettings = {
      */
     filesStagingRoot?: "app" | "cache" | "external";
     /**
+     * Desktop (Neutralino / WebNative) absolute path for outgoing staging and the
+     * published-blob store. Empty = `os.tmpdir()/cwsp-files`.
+     * WHY: desktop has no SAF picker, so the path is typed in Settings — a RAMDisk
+     * (`R:\cwsp`) is a legitimate target. Re-read before every files operation.
+     */
+    filesTempDir?: string;
+    /**
+     * Desktop absolute path where accepted (received) files land.
+     * Empty = `os.tmpdir()/cwsp-files-in`. Same text-field contract as
+     * {@link filesTempDir}; an unusable value falls back to the default.
+     */
+    filesDestDir?: string;
+    /**
      * When false, inbound files:offer packets are ignored locally
      * (connection may stay up for clipboard / other ops).
      */
@@ -660,6 +673,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
         filesIncomingDir: "",
         filesAskDirEveryTime: true,
         filesStagingRoot: "app",
+        filesTempDir: "",
+        filesDestDir: "",
         acceptInboundFilesData: true
     },
     ai: {
