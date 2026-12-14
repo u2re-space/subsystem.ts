@@ -205,6 +205,26 @@ const isCentralHubHost = (): boolean => {
  */
 export const resolveEffectiveHubSettingsSection = (): HubSettingsSection | null => {
     if (!isCentralHubHost()) return null;
+    // INVARIANT: the Neutralino / WebNative desktop shell pushes the view id into the
+    // path, so opening Settings makes `location.pathname` exactly `/settings` — the same
+    // shape as the public hub's `/settings/{area}` deep link. Left unguarded this
+    // resolved as hub section "hub", which made `resolveSettingsAreaNavMode()` return
+    // "hub" (it checks this BEFORE `isWebHubSurface()`), which made
+    // `resolveSettingsContributionContext()` set surface "environment", which made
+    // `resolveSettingsShellProfile()` return "environment" and
+    // `pruneBuiltInSettingsTabs()` delete the CWSP / Server / Extension / AI / MCP /
+    // Instructions tabs. The desktop app lost its settings; Capacitor kept them.
+    try {
+        const g = globalThis as {
+            __CWS_NEUTRALINO_BOOT__?: boolean;
+            __CWS_WEBNATIVE_BOOT__?: boolean;
+        };
+        if (g.__CWS_NEUTRALINO_BOOT__ === true || g.__CWS_WEBNATIVE_BOOT__ === true) {
+            return null;
+        }
+    } catch {
+        /* no globalThis */
+    }
     try {
         const base = String(document.documentElement?.dataset?.cwspRouterBase || "").replace(/\/+$/, "");
         if (base && base !== "/") return null;

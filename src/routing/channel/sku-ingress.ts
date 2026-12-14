@@ -529,8 +529,10 @@ export const applyLauncherIngress = async (payload: {
     const files = Array.isArray(payload.files) ? payload.files.filter((f): f is File => f instanceof File) : [];
     const image = files.find((f) => looksLikeWallpaperFile(f));
     if ((payload.action === "wallpaper" || !payload.action) && image && (await isWallpaperCompatible(image))) {
-        const { setAppWallpaperFromBlob, getWallpaperStoragePointer, WALLPAPER_IDB_MARKER } = await import("@fest-lib/image");
+        const { setAppWallpaperFromBlob, setAppWallpaperLayout, getWallpaperStoragePointer, WALLPAPER_IDB_MARKER } = await import("@fest-lib/image");
         const { wallpaperState, persistWallpaper } = await loadLauncherState();
+        /* WHY: a shared photo must not inherit the previous photo's framing. */
+        setAppWallpaperLayout({ scale: 1, positionX: "center", positionY: "center" });
         await setAppWallpaperFromBlob(image);
         wallpaperState.src = getWallpaperStoragePointer() || WALLPAPER_IDB_MARKER;
         persistWallpaper();
@@ -600,8 +602,10 @@ const openShellImageInViewer = async (file: File): Promise<void> => {
 
 const applyShellWallpaper = async (file: File): Promise<boolean> => {
     if (!(await isWallpaperCompatible(file))) return false;
-    const { setAppWallpaperFromBlob, getWallpaperStoragePointer, WALLPAPER_IDB_MARKER } = await import("@fest-lib/image");
+    const { setAppWallpaperFromBlob, setAppWallpaperLayout, getWallpaperStoragePointer, WALLPAPER_IDB_MARKER } = await import("@fest-lib/image");
     const { wallpaperState, persistWallpaper } = await loadLauncherState();
+    /* WHY: a new photo must not inherit the previous photo's framing. */
+    setAppWallpaperLayout({ scale: 1, positionX: "center", positionY: "center" });
     await setAppWallpaperFromBlob(file);
     wallpaperState.src = getWallpaperStoragePointer() || WALLPAPER_IDB_MARKER;
     persistWallpaper();

@@ -341,7 +341,15 @@ export function initiate(
         assetsInlineLimit: 1024 * 1024,
         minify: "esbuild",
         emptyOutDir: true,
-        sourcemap: process.env.FEST_WEB_IMPORTS === "1" ? false : undefined,
+        /*
+         * INVARIANT: source maps are EXTERNAL (`*.js.map`), never inline.
+         * WHY: an inline map is a base64 blob inside the bundle — it makes the
+         * shipped file unreadable for a human and blows up an AI agent's
+         * context when it opens `dist/<name>.js` to understand the package.
+         * An external map keeps the bundle small and lets tooling follow
+         * `sourceMappingURL` back to the real `.ts` sources.
+         */
+        sourcemap: process.env.FEST_WEB_IMPORTS === "1" ? false : true,
         target: "esnext",
         loader: 'jsx',
         jsx: 'preserve',
@@ -381,7 +389,8 @@ export function initiate(
         minifySyntax: true,
         minifyIdentifiers: true,
         minifyWhitespace: true,
-        sourcemap: process.env.FEST_WEB_IMPORTS === "1" ? false : "inline",
+        // INVARIANT: never inline — see the `build.sourcemap` note above.
+        sourcemap: false,
         tsconfigRaw: JSON.stringify(tsconfig)
     };
 

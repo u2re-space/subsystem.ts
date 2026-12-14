@@ -191,6 +191,26 @@ export const isHubPublicHost = (hostname?: string): boolean => {
 /** Web `u2re.space` / LAN hub — not a Capacitor APK and not a dedicated SKU host. */
 export const isWebHubSurface = (): boolean => {
     if (isCwspNativeHost()) return false;
+    // INVARIANT: the Neutralino / WebNative desktop shell is served from loopback
+    // (`http://127.0.0.1:<port>`), which `isLanOrLoopbackHost` would otherwise read
+    // as the public web hub. That made `resolveSettingsAreaNavMode()` return "hub",
+    // `resolveSettingsContributionContext()` resolve surface "environment", and
+    // `pruneBuiltInSettingsTabs` delete the CWSP / Server / Extension / AI / MCP /
+    // Instructions settings tabs — the desktop app lost its settings while Capacitor
+    // (which escapes via `isNativeApkHost()`) kept them.
+    // Both shells stamp these markers before the settings view mounts; the public
+    // `cwsp-control` hub sets them to `false` unless it really runs inside Neutralino.
+    try {
+        const g = globalThis as {
+            __CWS_NEUTRALINO_BOOT__?: boolean;
+            __CWS_WEBNATIVE_BOOT__?: boolean;
+        };
+        if (g.__CWS_NEUTRALINO_BOOT__ === true || g.__CWS_WEBNATIVE_BOOT__ === true) {
+            return false;
+        }
+    } catch {
+        /* no globalThis */
+    }
     const host = currentHostname();
     return isHubPublicHost(host) || isLanOrLoopbackHost(host);
 };
@@ -214,6 +234,24 @@ export const inferCwspSkuFromLocation = (): CwspSku | "" => {
     }
     const fromPath = skuForHubPathSegment(firstPathSegment());
     if (fromPath) return fromPath;
+    // INVARIANT: the Neutralino / WebNative desktop shell is served from loopback,
+    // but it is NOT the launcher SKU. Returning "launcher" here made
+    // `skuFromCtx()` report "launcher", `resolveSettingsShellProfile()` return
+    // "environment", and `pruneBuiltInSettingsTabs` delete the CWSP / Server /
+    // Extension / AI / MCP / Instructions tabs — the desktop app lost its settings
+    // while the Capacitor transfer APK (sku "transfer" -> profile "cwsp-mobile")
+    // kept the CWSP tab. With "" the profile resolves to "full" and nothing is pruned.
+    try {
+        const g = globalThis as {
+            __CWS_NEUTRALINO_BOOT__?: boolean;
+            __CWS_WEBNATIVE_BOOT__?: boolean;
+        };
+        if (g.__CWS_NEUTRALINO_BOOT__ === true || g.__CWS_WEBNATIVE_BOOT__ === true) {
+            return "";
+        }
+    } catch {
+        /* no globalThis */
+    }
     if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) return "launcher";
     return "";
 };

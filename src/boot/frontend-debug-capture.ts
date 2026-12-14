@@ -5,6 +5,8 @@
 import { Capacitor } from "@capacitor/core";
 import { CwsBridge } from "com/routing/native/cws-bridge";
 
+globalThis.__CWSP_FRONTEND_DEBUG__ = true;
+
 export type FrontendDebugLevel = "log" | "info" | "warn" | "error" | "debug" | "trace";
 
 export type FrontendDebugEntry = {
@@ -139,7 +141,7 @@ export const initFrontendDebugCapture = (): FrontendDebugApi => {
     if (installed) return api;
     installed = true;
 
-    (globalThis as { __CWSP_FRONTEND_DEBUG__?: FrontendDebugApi }).__CWSP_FRONTEND_DEBUG__ = api;
+    (globalThis as { __CWSP_FRONTEND_DEBUG__?: FrontendDebugApi }).__CWSP_FRONTEND_DEBUG__ = api || true;
 
     const captureVerbose = isDebugCaptureEnabled();
     if (captureVerbose) {
