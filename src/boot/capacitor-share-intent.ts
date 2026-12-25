@@ -147,6 +147,27 @@ const isTransferSku = (): boolean => {
     }
 };
 
+const isDirectorySharePath = (rawPath: string, mime = ""): boolean => {
+    const raw = String(rawPath || "").trim();
+    if (!raw) return false;
+    const m = String(mime || "").toLowerCase();
+    if (m === "vnd.android.document/directory" || m === "resource/folder" || m === "inode/directory") {
+        return true;
+    }
+    const noQuery = raw.split(/[?#]/)[0] || raw;
+    if (/[/\\]$/.test(noQuery)) return true;
+    if (/^space\.u2re\.explorer:/i.test(raw)) {
+        try {
+            const q = new URL(raw);
+            const p = String(q.searchParams.get("path") || q.searchParams.get("src") || "");
+            return /[/\\]$/.test(p.split(/[?#]/)[0] || p) || !/\.[a-z0-9]{1,8}$/i.test(p);
+        } catch {
+            return false;
+        }
+    }
+    return false;
+};
+
 const consumeNativePendingShare = async (): Promise<{
     text: string;
     title: string;
@@ -167,6 +188,8 @@ const consumeNativePendingShare = async (): Promise<{
             name?: string;
             mime?: string;
             url?: string;
+            path?: string;
+            virtualPath?: string;
             hasFile?: boolean;
             stashedAt?: number | string;
         };
@@ -182,9 +205,17 @@ const consumeNativePendingShare = async (): Promise<{
         const name = String(echo.name || "").trim();
         const mime = String(echo.mime || "").trim();
         let url = String(echo.url || "").trim();
+        const virtualPath = String(echo.virtualPath || echo.path || "").trim();
+        const pathHint = String(virtualPath || url || text || "").trim();
+        const directoryShare =
+            !flagged &&
+            !looksLikeFileShare({ ...echo, hasFile: false }) &&
+            (isDirectorySharePath(pathHint, mime) ||
+                isDirectorySharePath(url, mime) ||
+                isDirectorySharePath(virtualPath, mime));
         const files: File[] = [];
-        const local = isAndroidLocalShareUri(url) || isAndroidLocalShareUri(text);
-        const wantFile = flagged || local || looksLikeFileShare({ ...echo, hasFile: flagged });
+        const local = isAndroidLocalShareUri(url) || isAndroidLocalShareUri(text) || isAndroidLocalShareUri(virtualPath);
+        const wantFile = !directoryShare && (flagged || local || looksLikeFileShare({ ...echo, hasFile: flagged }));
         const pullFile = async (): Promise<void> => {
             const read = await invokeCwsPlatformIPC({ channel: "launcher:read-share-file" });
             const blob = (read.echo || read) as { data?: string; name?: string; mime?: string };
@@ -198,12 +229,12 @@ const consumeNativePendingShare = async (): Promise<{
             if (file) files.push(file);
         };
         if (wantFile) await pullFile();
-        if (!files.length) {
+        if (!directoryShare && !files.length) {
             const virtual = String(url || text || "")
                 .trim()
                 .replace(/^file:\/\/(?:localhost)?/i, "")
                 .replace(/^(?:\/storage\/emulated\/0|\/mnt\/sdcard)(?=\/|$)/i, "/sdcard");
-            if (/^\/(?:sdcard|saf)(?:\/|$)/i.test(virtual)) {
+            if (/^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(virtual)) {
                 try {
                     const { readNativeStorageFile } = await import("fl-ui/explorer/storage-bridge");
                     const file = await readNativeStorageFile(virtual);
@@ -230,17 +261,22 @@ const consumeNativePendingShare = async (): Promise<{
             /* INVARIANT: a file share without bytes must not become EXTRA_TEXT in chat. */
             return null;
         }
-        if (files.length || (!local && (text || url))) {
+        if (files.length || directoryShare || (!local && (text || url))) {
             await invokeCwsPlatformIPC({
                 channel: "launcher:ack-share",
                 payload: stashedAt ? { stashedAt } : {}
             }).catch(() => null);
         }
-        const mappedUrl = String(url || text || "")
+        const mappedUrl = String(virtualPath || url || text || "")
             .trim()
             .replace(/^file:\/\/(?:localhost)?/i, "")
             .replace(/^(?:\/storage\/emulated\/0|\/mnt\/sdcard)(?=\/|$)/i, "/sdcard");
-        if (/^\/(?:sdcard|saf)(?:\/|$)/i.test(mappedUrl)) url = mappedUrl;
+        if (/^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(mappedUrl)) url = mappedUrl;
+        if (directoryShare) {
+            const dir = url || mappedUrl;
+            if (!dir) return null;
+            return { text: "", title: "", url: dir, name: "", mime: "", files: [] };
+        }
         if (!text && !url && !files.length) return null;
         return { text, title, url, name, mime, files };
     } catch {
