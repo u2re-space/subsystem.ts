@@ -3,11 +3,20 @@
  * FullPath: modules/projects/subsystem/src/other/config/settings/contributions/list-sort.ts
  * FIND:explorer
  * Change date and time: 22.30.00_29.08.2026
- * Reason for changes: Settings for Explorer list sort.
+ * Reason for changes: Explorer settings — list sorting plus storage/SAF management.
  */
 
 import { registerSettingsContribution } from "../../SettingsContributions";
-import { settingsCheckboxField, settingsHint, settingsPanel, settingsSelectField } from "../settings-contribution-ui";
+import {
+    settingsCheckboxField,
+    settingsHeading,
+    settingsHint,
+    settingsPanel,
+    settingsSelectField
+} from "../settings-contribution-ui";
+import { createExplorerStorageSettings } from "./explorer-storage";
+
+const storageRefreshByPanel = new WeakMap<HTMLElement, () => Promise<void>>();
 
 const EXPLORER_SORT: Array<[string, string]> = [
     ["name", "Name"],
@@ -44,18 +53,25 @@ const persistExplorer = (settings: {
 export const registerExplorerSortSettingsContribution = (): (() => void) =>
     registerSettingsContribution({
         id: "explorer-sort",
-        label: "Explorer list",
+        label: "Explorer",
         order: 25,
         requiresView: "explorer",
-        render: () =>
-            settingsPanel("explorer-sort", "Explorer list", [
-                settingsHint("Order of files and folders in CWSP-explorer / Explorer."),
+        render: () => {
+            const storage = createExplorerStorageSettings();
+            const panel = settingsPanel("explorer-sort", "Explorer", [
+                settingsHint("List order and storage roots for CWSP-explorer."),
+                settingsHeading("List"),
                 settingsSelectField("Sort items by", "explorer.sortBy", EXPLORER_SORT),
                 settingsSelectField("Order", "explorer.sortDir", DIR),
                 settingsCheckboxField("Folders first", "explorer.foldersFirst"),
-                settingsCheckboxField("Show hidden files (.dot)", "explorer.showHidden")
-            ]),
-        load: (settings) => {
+                settingsCheckboxField("Show hidden files (.dot)", "explorer.showHidden"),
+                storage.element
+            ]);
+            storageRefreshByPanel.set(panel, storage.refresh);
+            return panel;
+        },
+        load: (settings, panel) => {
+            void storageRefreshByPanel.get(panel)?.();
             let live: { sortBy?: string; sortDir?: string; foldersFirst?: boolean; showHidden?: boolean } = {};
             try {
                 const raw = localStorage.getItem("cwsp-explorer-sort");
