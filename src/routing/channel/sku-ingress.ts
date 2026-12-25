@@ -404,6 +404,16 @@ export const skuIngressHint = (
                 contentType: kind
             };
         }
+        if (sink === "shortcut") {
+            return {
+                destination: "home",
+                action: "shortcut",
+                filename,
+                source: path || payload.hint?.source,
+                contentType: kind,
+                sink: "shortcut"
+            };
+        }
         const destination = sinkToDestination(sink, skuDest || "workcenter");
         if (destination === "workcenter") {
             const row = resolveProcessIngressKind(settings, kind);
@@ -489,6 +499,16 @@ export const refineLauncherImageIngress = async (
     if (!files?.length) return hint;
     const image = files.find((f) => looksLikeWallpaperFile(f));
     if (image && (await isWallpaperCompatible(image))) return hint;
+    /* WHY: "ask" means wallpaper if it fits, otherwise pin a home-screen shortcut. */
+    if (!hint.sink) {
+        return {
+            ...hint,
+            destination: "home",
+            action: "shortcut",
+            contentType: "image",
+            sink: "shortcut"
+        };
+    }
     return {
         ...hint,
         destination: "viewer",
@@ -541,7 +561,7 @@ export const applyLauncherIngress = async (payload: {
     /* WHY: wallpaper sink failed the fit check — do not pin a shortcut for a photo. */
     if (payload.action === "wallpaper") return "none";
 
-    const { pinSpeedDialLinkFromIntent, parseSpeedDialItemFromURL, parseSpeedDialItemFromSmartText, addSpeedDialItem, persistSpeedDialItems, persistSpeedDialMeta, findNextFreeSpeedDialCell } =
+    const { pinSpeedDialLinkFromIntent, pinSpeedDialFileFromIntent, parseSpeedDialItemFromURL, parseSpeedDialItemFromSmartText, addSpeedDialItem, persistSpeedDialItems, persistSpeedDialMeta, findNextFreeSpeedDialCell } =
         await loadLauncherState();
     const cell = findNextFreeSpeedDialCell();
     const url = String(payload.url || "").trim();
@@ -566,16 +586,17 @@ export const applyLauncherIngress = async (payload: {
         return "shortcut";
     }
     if (files[0]) {
-        const pinned = pinSpeedDialLinkFromIntent(
-            {
-                label: files[0].name,
-                text: files[0].name,
-                mimeType: files[0].type,
-                source: "share-target",
-                action: "open-view"
-            },
-            cell
-        );
+        const localHref =
+            /^(?:content|file):/i.test(url) || /^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(url)
+                ? url
+                : "";
+        const pinned = pinSpeedDialFileFromIntent(files[0], {
+            label: title || files[0].name,
+            cell,
+            source: "share-target",
+            mimeType: files[0].type,
+            href: localHref
+        });
         if (pinned) {
             persistSpeedDialItems();
             persistSpeedDialMeta();

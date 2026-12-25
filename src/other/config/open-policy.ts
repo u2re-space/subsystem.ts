@@ -28,6 +28,7 @@ export const OPEN_SINKS = [
     "workcenter",
     "transfer",
     "wallpaper",
+    "shortcut",
     "external",
     "system"
 ] as const;
@@ -190,6 +191,7 @@ export const normalizeOpenSink = (raw: unknown, fallback: OpenSink = "ask"): Ope
     if (v === "process" || v === "cwsp-process") return "workcenter";
     if (v === "transfer" || v === "cwsp" || v === "cwsp-transfer" || v === "network") return "transfer";
     if (v === "wallpaper" || v === "обои" || v === "backdrop" || v === "desktop") return "wallpaper";
+    if (v === "shortcut" || v === "pin" || v === "pin-shortcut" || v === "home-shortcut") return "shortcut";
     if (v === "android" || v === "chooser" || v === "open-with") return "system";
     if (v === "browser" || v === "new-tab" || v === "tab") return "external";
     return SINK_SET.has(v) ? (v as OpenSink) : fallback;
@@ -468,6 +470,8 @@ export const resolveOpenPolicy = (
     if (surf === "explorer") {
         return firstNonAsk(...channelSinks, kindSink) || kindSink || channelSinks[0] || "ask";
     }
+    /* WHY: an explicit shell Share target → shortcut wins over the image→wallpaper kind default. */
+    if (surf === "shell" && channelSinks.includes("shortcut")) return "shortcut";
     return firstNonAsk(kindSink, ...channelSinks) || kindSink || channelSinks[0] || "ask";
 };
 
@@ -521,16 +525,20 @@ export const sinkToDestination = (
     if (sink === "explorer") return "explorer";
     if (sink === "workcenter") return "workcenter";
     if (sink === "transfer") return "network";
-    if (sink === "wallpaper") return "home";
+    if (sink === "wallpaper" || sink === "shortcut") return "home";
     if (sink === "display") return fallback;
     return fallback;
 };
 
-export const sinkToAction = (sink: OpenSink, fallback: "open" | "attach" | "process" | "ask" = "open") => {
+export const sinkToAction = (
+    sink: OpenSink,
+    fallback: "open" | "attach" | "process" | "ask" | "shortcut" = "open"
+) => {
     if (sink === "workcenter") return "process";
     if (sink === "viewer" || sink === "display" || sink === "document" || sink === "transfer") return "open";
     if (sink === "explorer") return "open";
     if (sink === "wallpaper") return "wallpaper";
+    if (sink === "shortcut") return "shortcut";
     return fallback;
 };
 

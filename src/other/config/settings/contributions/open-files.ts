@@ -53,6 +53,7 @@ const ANDROID_EXPLORER_KIND_OPTIONS: Array<[string, string]> = [
 
 const SHELL_IMAGE_OPTIONS: Array<[string, string]> = [
     ["wallpaper", "Wallpaper if it fits, otherwise viewer"],
+    ["shortcut", "Home screen shortcut"],
     ["viewer", "Markdown (in this app)"],
     ["document", "CWSP-document"],
     ["workcenter", "CWSP-process"],
@@ -60,6 +61,11 @@ const SHELL_IMAGE_OPTIONS: Array<[string, string]> = [
     ["ask", "Wallpaper if it fits, otherwise pin a shortcut"],
     ["system", "Android / system chooser"],
     ["external", "New tab / browser"]
+];
+
+const SHELL_SINK_OPTIONS: Array<[string, string]> = [
+    ...SINK_OPTIONS,
+    ["shortcut", "Home screen shortcut"]
 ];
 
 const showSurface = (ctx: { sku?: string; surface?: string; hubSection?: string }, surface: OpenSurface): boolean => {
@@ -197,17 +203,17 @@ export const registerOpenFilesSettingsContribution = (): (() => void) =>
                         "Environment / shell",
                         "Launch queue, Capacitor open-with, share, and drop/paste on the home grid. Per-tile “Open link in” still wins.",
                         [
-                            settingsSelectField("Share target", "openPolicy.shell.channels.share-target", SINK_OPTIONS),
-                            settingsSelectField("Launch queue", "openPolicy.shell.channels.launch-queue", SINK_OPTIONS),
-                            settingsSelectField("Capacitor open-with", "openPolicy.shell.channels.capacitor", SINK_OPTIONS),
-                            settingsSelectField("Markdown", "openPolicy.shell.kinds.markdown", SINK_OPTIONS),
-                            settingsSelectField("Text", "openPolicy.shell.kinds.text", SINK_OPTIONS),
-                            settingsSelectField("Documents", "openPolicy.shell.kinds.document", SINK_OPTIONS),
+                            settingsSelectField("Share target", "openPolicy.shell.channels.share-target", SHELL_SINK_OPTIONS),
+                            settingsSelectField("Launch queue", "openPolicy.shell.channels.launch-queue", SHELL_SINK_OPTIONS),
+                            settingsSelectField("Capacitor open-with", "openPolicy.shell.channels.capacitor", SHELL_SINK_OPTIONS),
+                            settingsSelectField("Markdown", "openPolicy.shell.kinds.markdown", SHELL_SINK_OPTIONS),
+                            settingsSelectField("Text", "openPolicy.shell.kinds.text", SHELL_SINK_OPTIONS),
+                            settingsSelectField("Documents", "openPolicy.shell.kinds.document", SHELL_SINK_OPTIONS),
                             settingsHint(
-                                "Images on CWSP-shell: a photo that is large enough and not a strip/icon becomes wallpaper. Anything that does not fit opens in the viewer."
+                                "Images on CWSP-shell: a photo that is large enough and not a strip/icon becomes wallpaper. Choose Home screen shortcut to pin shared items to the desktop instead."
                             ),
                             settingsSelectField("Images", "openPolicy.shell.kinds.image", SHELL_IMAGE_OPTIONS),
-                            settingsSelectField("Links", "openPolicy.shell.kinds.url", SINK_OPTIONS)
+                            settingsSelectField("Links", "openPolicy.shell.kinds.url", SHELL_SINK_OPTIONS)
                         ]
                     )
                 );
