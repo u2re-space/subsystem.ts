@@ -576,6 +576,7 @@ export type AppSettings = {
         sortBy?: "name" | "date" | "type" | "size" | "kind";
         sortDir?: "asc" | "desc";
         foldersFirst?: boolean;
+        showHidden?: boolean;
     };
 };
 
@@ -779,7 +780,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     explorer: {
         sortBy: "name",
         sortDir: "asc",
-        foldersFirst: true
+        foldersFirst: true,
+        showHidden: false
     }
 };
 

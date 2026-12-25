@@ -23,7 +23,7 @@ const DIR: Array<[string, string]> = [
 ];
 
 const persistExplorer = (settings: {
-    explorer?: { sortBy?: string; sortDir?: string; foldersFirst?: boolean };
+    explorer?: { sortBy?: string; sortDir?: string; foldersFirst?: boolean; showHidden?: boolean };
 }): void => {
     try {
         localStorage.setItem(
@@ -31,7 +31,8 @@ const persistExplorer = (settings: {
             JSON.stringify({
                 sortBy: settings.explorer?.sortBy || "name",
                 sortDir: settings.explorer?.sortDir || "asc",
-                foldersFirst: settings.explorer?.foldersFirst !== false
+                foldersFirst: settings.explorer?.foldersFirst !== false,
+                showHidden: settings.explorer?.showHidden === true
             })
         );
         window.dispatchEvent(new CustomEvent("cwsp:explorer-sort-change"));
@@ -51,10 +52,11 @@ export const registerExplorerSortSettingsContribution = (): (() => void) =>
                 settingsHint("Order of files and folders in CWSP-explorer / Explorer."),
                 settingsSelectField("Sort items by", "explorer.sortBy", EXPLORER_SORT),
                 settingsSelectField("Order", "explorer.sortDir", DIR),
-                settingsCheckboxField("Folders first", "explorer.foldersFirst")
+                settingsCheckboxField("Folders first", "explorer.foldersFirst"),
+                settingsCheckboxField("Show hidden files (.dot)", "explorer.showHidden")
             ]),
         load: (settings) => {
-            let live: { sortBy?: string; sortDir?: string; foldersFirst?: boolean } = {};
+            let live: { sortBy?: string; sortDir?: string; foldersFirst?: boolean; showHidden?: boolean } = {};
             try {
                 const raw = localStorage.getItem("cwsp-explorer-sort");
                 if (raw) live = JSON.parse(raw) as typeof live;
@@ -69,7 +71,8 @@ export const registerExplorerSortSettingsContribution = (): (() => void) =>
                 sortDir: (live.sortDir || settings.explorer?.sortDir || "asc") as NonNullable<
                     typeof settings.explorer
                 >["sortDir"],
-                foldersFirst: (live.foldersFirst ?? settings.explorer?.foldersFirst) !== false
+                foldersFirst: (live.foldersFirst ?? settings.explorer?.foldersFirst) !== false,
+                showHidden: live.showHidden != null ? live.showHidden === true : settings.explorer?.showHidden === true
             };
         },
         save: (settings) => persistExplorer(settings)
