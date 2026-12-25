@@ -49,6 +49,26 @@ const VIEW_SERVICE_CHANNEL_IDS = new Set<string>([
 ]);
 
 /**
+ * WHY: Settings view helpers dispatch synthetic `view:toast` events on globalThis; without
+ * a listener their success/error popups were silently dropped.
+ */
+const bindViewToastBridge = (): void => {
+    const g = globalThis as unknown as {
+        __CWSP_VIEW_TOAST_BRIDGE__?: boolean;
+        addEventListener?: (type: string, listener: (event: Event) => void) => void;
+    };
+    if (g.__CWSP_VIEW_TOAST_BRIDGE__ || typeof g.addEventListener !== "function") return;
+    g.__CWSP_VIEW_TOAST_BRIDGE__ = true;
+    g.addEventListener("view:toast", (event) => {
+        const detail = ((event as CustomEvent)?.detail || {}) as { type?: string; message?: string };
+        const message = String(detail.message || "").trim();
+        if (!message) return;
+        const kind = detail.type === "success" ? "success" : detail.type === "error" ? "error" : "info";
+        showToast({ message, kind });
+    });
+};
+
+/**
  * Abstract base shell with common functionality
  */
 export abstract class ShellBase implements Shell {
@@ -118,6 +138,7 @@ export abstract class ShellBase implements Shell {
 
         /* WHY: Document / Process never mount Work Center first — start IME chrome pin here. */
         ensureViewportTracking();
+        bindViewToastBridge();
         this.container = container;
 
         // Load stylesheet if provided

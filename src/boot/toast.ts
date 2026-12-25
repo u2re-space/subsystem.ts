@@ -332,7 +332,8 @@ const getToastMount = (config: Required<ToastLayerConfig>, doc: Document = docum
         styleEl = doc.createElement("style");
         styleEl.setAttribute("data-rs-toast", "");
         styleEl.textContent = TOAST_STYLES;
-        shadow.moveBefore(styleEl, shadow.firstChild);
+        /* WHY: moveBefore() rejects a freshly created (disconnected) node — insertBefore inserts it. */
+        shadow.insertBefore(styleEl, shadow.firstChild);
     } else {
         // Refresh styles when toast module is updated / SW reloads content script.
         styleEl.textContent = TOAST_STYLES;
