@@ -8,7 +8,7 @@ import { loadAsAdopted } from "@fest-lib/style-lib";
 
 // WHY: `scss/core` is a directory. Vite `?inline` does not resolve `index.scss`.
 //@ts-expect-error vite inline
-import coreStyles from "@fest-lib/veela/scss/core/index.scss?inline";
+import coreStyles from "@fest-lib/veela/scss/lib/index.scss?inline";
 //@ts-expect-error vite inline
 import stackStyles from "@fest-lib/veela/scss/index.scss?inline";
 
