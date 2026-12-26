@@ -31,6 +31,7 @@ const FLEET_SKUS: readonly { sku: Exclude<CwspSku, "crx" | "launcher">; label: s
     { sku: "explorer", label: "Explorer" },
     { sku: "document", label: "Document" },
     { sku: "process", label: "Process" },
+    { sku: "calendar", label: "Calendar" },
     { sku: "transfer", label: "Transfer" }
 ];
 
@@ -106,7 +107,7 @@ const apkUpdateFields = (ctx: SettingsContributionContext): SettingsPanelChild[]
     ];
 
     if (showFleet) {
-        fields.push("Ecosystem APKs", settingsHint("Check or install Explorer, Document, Process, and Transfer from this launcher."));
+        fields.push("Ecosystem APKs", settingsHint("Check or install Explorer, Document, Process, Calendar, and Transfer from this launcher."));
         for (const row of FLEET_SKUS) {
             fields.push(fleetRow(row.sku, row.label));
         }

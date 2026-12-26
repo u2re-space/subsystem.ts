@@ -12,7 +12,7 @@
  * INVARIANT: do not conflate Endpoint URL, direct URL, AirPad URL, and destination client id.
  * CRX keeps process (workcenter / snip / formulas) in-process — no extra extension.
  */
-export type CwspSku = "launcher" | "transfer" | "explorer" | "document" | "process" | "crx";
+export type CwspSku = "launcher" | "transfer" | "explorer" | "document" | "process" | "calendar" | "crx";
 
 export type EcosystemSkuRecord = {
     sku: CwspSku;
@@ -78,6 +78,16 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         apkManifest: "latest-process.json",
         apkName: "cwsp-process.apk"
     },
+    calendar: {
+        sku: "calendar",
+        androidPackage: "space.u2re.calendar",
+        scheme: "space.u2re.calendar",
+        phosphorIcon: "calendar-dots",
+        defaultView: "calendar",
+        shell: "minimal",
+        apkManifest: "latest-calendar.json",
+        apkName: "cwsp-calendar.apk"
+    },
     crx: {
         sku: "crx",
         androidPackage: null,
@@ -100,7 +110,8 @@ export const VIEW_TO_SIBLING_SKU: Record<string, Exclude<CwspSku, "launcher" | "
     markdown: "document",
     print: "document",
     workcenter: "process",
-    network: "transfer"
+    network: "transfer",
+    calendar: "calendar"
 };
 
 export const isCwspSku = (value: unknown): value is CwspSku =>
@@ -138,7 +149,8 @@ export const HUB_PUBLIC_HOSTS = ["u2re.space", "www.u2re.space"] as const;
 export const SKU_PUBLIC_HOSTS: Record<Exclude<CwspSku, "launcher" | "crx">, readonly string[]> = {
     document: ["md.u2re.space", "www.md.u2re.space"],
     explorer: ["explorer.u2re.space", "www.explorer.u2re.space"],
-    process: ["process.u2re.space", "workcenter.u2re.space", "ai.u2re.space"],
+    process: ["process.u2re.space", "www.process.u2re.space"],
+    calendar: ["calendar.u2re.space", "www.calendar.u2re.space"],
     transfer: ["cwsp.u2re.space", "www.cwsp.u2re.space", "transfer.u2re.space"]
 };
 
@@ -147,6 +159,7 @@ export const SKU_HUB_PATHS: Record<Exclude<CwspSku, "launcher" | "crx">, readonl
     document: ["markdown", "document", "viewer"],
     explorer: ["explorer", "files", "fm"],
     process: ["workcenter", "process", "ai"],
+    calendar: ["calendar", "organizer"],
     transfer: ["cwsp", "transfer"]
 };
 
@@ -157,6 +170,7 @@ export const SKU_LOCAL_NAV_VIEWS: Record<CwspSku, readonly string[]> = {
     document: ["viewer", "editor", "print", "settings", "history"],
     explorer: ["explorer", "settings", "history"],
     process: ["workcenter", "settings", "history"],
+    calendar: ["calendar", "settings", "history"],
     transfer: ["network", "settings", "history"]
 };
 
@@ -266,6 +280,7 @@ const normalizeNavViewId = (view: string): string => {
     const key = String(view || "").trim().toLowerCase();
     if (key === "markdown" || key === "document" || key === "md") return "viewer";
     if (key === "process") return "workcenter";
+    if (key === "organizer") return "calendar";
     if (key === "files" || key === "fm") return "explorer";
     if (key === "transfer") return "network";
     return key;
@@ -286,6 +301,7 @@ export const SKU_PUBLIC_HUB_PATH: Record<Exclude<CwspSku, "launcher" | "crx">, s
     document: "/viewer",
     explorer: "/explorer",
     process: "/process",
+    calendar: "/calendar",
     transfer: "/cwsp"
 };
 

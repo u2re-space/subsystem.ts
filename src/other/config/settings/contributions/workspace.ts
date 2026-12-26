@@ -57,6 +57,7 @@ const OPEN_TARGET_OPTIONS: Array<[string, string]> = [
     ["document", "CWSP-document"],
     ["explorer", "CWSP-explorer"],
     ["workcenter", "CWSP-process"],
+    ["calendar", "CWSP-calendar"],
     ["transfer", "CWSP-transfer"],
     ["native-window", "Native window (new browser window)"],
     ["new-tab", "New tab"]
@@ -122,6 +123,7 @@ const normalizeOpenTarget = (
     if (v === "files") return "explorer";
     if (v === "process" || v === "cwsp-process") return "workcenter";
     if (v === "transfer" || v === "cwsp" || v === "network") return "transfer";
+    if (v === "calendar" || v === "organizer" || v === "cwsp-calendar") return "calendar";
     return (ALLOWED_TARGETS.has(v) ? v : fallback) as NonNullable<WorkspaceGrid["defaultOpenLinkTarget"]>;
 };
 

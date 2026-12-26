@@ -14,6 +14,7 @@ export const SHARE_LANDING_BY_SKU: Record<CwspSku, string> = {
     process: "/?shared=1",
     /* WHY: md.u2re.space `/viewer` remounts `/` and drops in-memory share Files. */
     document: "/?shared=1",
+    calendar: "/?shared=1",
     explorer: "/?shared=1",
     transfer: "/?shared=1",
     launcher: "/?shared=1",

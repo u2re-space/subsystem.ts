@@ -20,7 +20,8 @@ export type SettingsShellProfile =
     | "document"
     | "process"
     | "environment"
-    | "explorer";
+    | "explorer"
+    | "calendar";
 
 const skuFromCtx = (ctx: SettingsContributionContext): CwspSku | "" => {
     if (ctx.sku) return ctx.sku;
@@ -42,6 +43,7 @@ export const resolveSettingsShellProfile = (
     if (sku === "explorer") return "explorer";
     if (sku === "document") return "document";
     if (sku === "process") return "process";
+    if (sku === "calendar") return "calendar";
     if (sku === "crx") return "extension";
     // WHY: md.u2re.space settings are document/AI only — CWSP Control is cwsp.u2re.space.
     if (ctx.surface === "markdown") return "markdown";
@@ -108,6 +110,9 @@ const EXPLORER_HIDDEN_BUILTIN_TABS = [
     "cwsp"
 ] as const;
 
+/** Calendar APK: settings stay small — appearance/workspace/updates only. */
+const CALENDAR_HIDDEN_BUILTIN_TABS = EXPLORER_HIDDEN_BUILTIN_TABS;
+
 /** Remove host-variant built-in tabs that the profile replaces or folds elsewhere. */
 export const pruneBuiltInSettingsTabs = (
     root: HTMLElement,
@@ -124,11 +129,13 @@ export const pruneBuiltInSettingsTabs = (
                   ? DOCUMENT_HIDDEN_BUILTIN_TABS
                   : profile === "process"
                     ? PROCESS_HIDDEN_BUILTIN_TABS
-                : profile === "environment"
-                  ? ENVIRONMENT_HIDDEN_BUILTIN_TABS
-                  : profile === "explorer"
-                    ? EXPLORER_HIDDEN_BUILTIN_TABS
-                    : null;
+                    : profile === "environment"
+                      ? ENVIRONMENT_HIDDEN_BUILTIN_TABS
+                      : profile === "explorer"
+                        ? EXPLORER_HIDDEN_BUILTIN_TABS
+                        : profile === "calendar"
+                          ? CALENDAR_HIDDEN_BUILTIN_TABS
+                          : null;
     if (!hidden) return;
     for (const tab of hidden) {
         root.querySelector(`[data-tab-panel="${tab}"]`)?.remove();
@@ -144,6 +151,7 @@ export const defaultSettingsTabForProfile = (profile: SettingsShellProfile): str
     if (profile === "process") return "workcenter";
     if (profile === "environment") return "appearance";
     if (profile === "explorer") return "appearance";
+    if (profile === "calendar") return "appearance";
     return "ai";
 };
 
