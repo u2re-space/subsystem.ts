@@ -28,6 +28,7 @@ export type ViewId =
     | "editor"
     | "home"
     | "network"
+    | "calendar"
     | string; // Allow custom views (airpad UI removed from environment shell)
 
 /**

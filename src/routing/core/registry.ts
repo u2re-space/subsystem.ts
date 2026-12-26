@@ -31,7 +31,8 @@ import {
     VIEW_ENABLED_EDITOR,
     VIEW_ENABLED_HOME,
     VIEW_ENABLED_PRINT,
-    VIEW_ENABLED_NETWORK
+    VIEW_ENABLED_NETWORK,
+    VIEW_ENABLED_CALENDAR
 } from "./views";
 import type { ChannelMessage } from "@fest-lib/uniform";
 import type { ServiceChannelId } from "../channel/ServiceChannels";
@@ -425,6 +426,15 @@ export function registerDefaultViews(): void {
             name: "Network",
             icon: "wifi-high",
             loader: () => import("views/network")
+        });
+    }
+
+    if (VIEW_ENABLED_CALENDAR) {
+        ViewRegistry.register({
+            id: "calendar",
+            name: "Calendar",
+            icon: "calendar-dots",
+            loader: () => import("views/calendar")
         });
     }
 
