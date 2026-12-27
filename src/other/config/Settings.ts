@@ -10,7 +10,7 @@ import { JSOX } from "jsox";
 
 //
 import type { AppSettings } from "./SettingsTypes";
-import { DEFAULT_SETTINGS, normalizeEcosystemToken } from "./SettingsTypes";
+import { DEFAULT_SETTINGS, normalizeEcosystemToken, resolveEcosystemToken } from "./SettingsTypes";
 import { mergeOpenPolicy, mergeOpenPolicyByHost, rememberOpenPolicyFromSettings, resolveHostOpenPolicy } from "./open-policy";
 import { mergeProcessIngress, rememberProcessIngressSettings } from "./process-ingress";
 import { detectSettingsHost } from "./settings-host";
@@ -861,17 +861,26 @@ const CAPACITOR_CWSP_BOOTSTRAP: Partial<AppSettings> = {
     }
 };
 
+/** Loopback / empty Relay is dev default, not a configured gateway. */
+const isCapacitorLoopbackEndpoint = (raw: string): boolean => {
+    const ep = trimSetting(raw);
+    if (!ep) return true;
+    try {
+        const u = new URL(/^https?:\/\//i.test(ep) ? ep : `https://${ep}`);
+        const h = u.hostname.toLowerCase();
+        return h === "localhost" || h === "127.0.0.1" || h === "::1";
+    } catch {
+        return /^(https?:\/\/)?(127\.0\.0\.1|localhost)(:|\/|$)/i.test(ep);
+    }
+};
+
 const needsCapacitorCwspBootstrap = (settings: AppSettings): boolean => {
     if (!isCapacitorNativeShell()) return false;
     const ep = trimSetting(settings.core?.endpointUrl);
     const uid = trimSetting(settings.core?.userId);
-    const access =
-        trimSetting(settings.core?.ecosystemToken) ||
-        trimSetting(settings.core?.socket?.accessToken) ||
-        trimSetting(settings.core?.userKey);
-    const defaultEp = trimSetting(DEFAULT_SETTINGS.core?.endpointUrl);
+    const access = resolveEcosystemToken(settings);
     if (!uid || !access) return true;
-    if (!ep || ep === defaultEp || /localhost|127\.0\.0\.1|:8434/i.test(ep)) return true;
+    if (!ep || isCapacitorLoopbackEndpoint(ep) || isControlSpaRelayUrl(ep)) return true;
     return false;
 };
 
@@ -951,36 +960,68 @@ export const ensureCapacitorCwspSettingsSeeded = async (): Promise<AppSettings |
         return saveSettings(applyCapacitorShellMigrations(aligned) || aligned);
     }
 
+    const currentToken = resolveEcosystemToken(current);
+    const bootstrapCore = CAPACITOR_CWSP_BOOTSTRAP.core || {};
+    const bootstrapToken =
+        trimSetting(bootstrapCore.ecosystemToken) ||
+        trimSetting(bootstrapCore.userKey) ||
+        trimSetting(bootstrapCore.socket?.accessToken);
+    const seedToken = currentToken || bootstrapToken;
+    const currentEndpoint = trimSetting(current.core?.endpointUrl);
+    const keepCurrentEndpoint =
+        Boolean(currentEndpoint) &&
+        !isControlSpaRelayUrl(currentEndpoint) &&
+        !isCapacitorLoopbackEndpoint(currentEndpoint);
+    const currentRouteTarget = trimSetting(current.core?.socket?.routeTarget);
     const merged = {
         ...current,
         core: {
-            ...CAPACITOR_CWSP_BOOTSTRAP.core,
+            ...bootstrapCore,
             ...current.core,
+            // WHY: DEFAULT_SETTINGS has loopback/empty strings; those must not mask mobile bootstrap.
+            endpointUrl: keepCurrentEndpoint
+                ? currentEndpoint
+                : trimSetting(bootstrapCore.endpointUrl) || currentEndpoint,
+            ecosystemToken: seedToken,
+            userKey: seedToken,
+            allowInsecureTls:
+                current.core?.allowInsecureTls === true || bootstrapCore.allowInsecureTls === true,
             userId:
                 (isHomeFleetClientId(nativeUserId) ? nativeUserId : "") ||
                 (isHomeFleetClientId(currentUserId) ? currentUserId : "") ||
-                trimSetting(CAPACITOR_CWSP_BOOTSTRAP.core?.userId) ||
+                trimSetting(bootstrapCore.userId) ||
                 "",
             ops: {
-                ...(CAPACITOR_CWSP_BOOTSTRAP.core?.ops || {}),
-                ...(current.core?.ops || {})
+                ...(bootstrapCore.ops || {}),
+                ...(current.core?.ops || {}),
+                directUrl:
+                    trimSetting(current.core?.ops?.directUrl) ||
+                    trimSetting(bootstrapCore.ops?.directUrl)
             },
             socket: {
-                ...(CAPACITOR_CWSP_BOOTSTRAP.core?.socket || {}),
+                ...(bootstrapCore.socket || {}),
                 ...(current.core?.socket || {}),
+                accessToken: seedToken,
+                allowAccessTokenWithoutUserKey:
+                    current.core?.socket?.allowAccessTokenWithoutUserKey === true ||
+                    bootstrapCore.socket?.allowAccessTokenWithoutUserKey === true,
+                routeTarget: currentRouteTarget || trimSetting(bootstrapCore.socket?.routeTarget),
                 selfId:
                     (isHomeFleetClientId(nativeUserId) ? nativeUserId : "") ||
                     (isHomeFleetClientId(trimSetting(current.core?.socket?.selfId)) ? trimSetting(current.core?.socket?.selfId) : "") ||
                     ""
             },
             interop: {
-                ...(CAPACITOR_CWSP_BOOTSTRAP.core?.interop || {}),
+                ...(bootstrapCore.interop || {}),
                 ...(current.core?.interop || {})
             }
         },
         shell: {
             ...(CAPACITOR_CWSP_BOOTSTRAP.shell || {}),
-            ...(current.shell || {})
+            ...(current.shell || {}),
+            clipboardShareDestinationIds:
+                trimSetting(current.shell?.clipboardShareDestinationIds) ||
+                trimSetting(CAPACITOR_CWSP_BOOTSTRAP.shell?.clipboardShareDestinationIds)
         }
     } as AppSettings;
     console.log("[Settings] seeding Capacitor CWSP defaults");
