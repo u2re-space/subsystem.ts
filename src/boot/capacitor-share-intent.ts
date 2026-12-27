@@ -147,6 +147,12 @@ const isTransferSku = (): boolean => {
     }
 };
 
+const mapSharePathToVirtual = (raw: string): string =>
+    String(raw || "")
+        .trim()
+        .replace(/^file:\/\/(?:localhost)?/i, "")
+        .replace(/^(?:\/storage\/emulated\/0|\/mnt\/sdcard)(?=\/|$)/i, "/sdcard");
+
 const isDirectorySharePath = (rawPath: string, mime = ""): boolean => {
     const raw = String(rawPath || "").trim();
     if (!raw) return false;
@@ -190,6 +196,7 @@ const consumeNativePendingShare = async (): Promise<{
             url?: string;
             path?: string;
             virtualPath?: string;
+            directory?: boolean | string | number;
             hasFile?: boolean;
             stashedAt?: number | string;
         };
@@ -207,12 +214,36 @@ const consumeNativePendingShare = async (): Promise<{
         let url = String(echo.url || "").trim();
         const virtualPath = String(echo.virtualPath || echo.path || "").trim();
         const pathHint = String(virtualPath || url || text || "").trim();
-        const directoryShare =
+        const flaggedDirectory =
+            echo.directory === true || echo.directory === "true" || echo.directory === 1 || echo.directory === "1";
+        let directoryShare =
             !flagged &&
-            !looksLikeFileShare({ ...echo, hasFile: false }) &&
-            (isDirectorySharePath(pathHint, mime) ||
-                isDirectorySharePath(url, mime) ||
-                isDirectorySharePath(virtualPath, mime));
+            (flaggedDirectory ||
+                (!looksLikeFileShare({ ...echo, hasFile: false }) &&
+                    (isDirectorySharePath(pathHint, mime) ||
+                        isDirectorySharePath(url, mime) ||
+                        isDirectorySharePath(virtualPath, mime))));
+        if (!directoryShare && !flagged) {
+            /* WHY: folder "Open with" may omit the trailing `/`; probe native storage. */
+            const candidates = [
+                virtualPath,
+                mapSharePathToVirtual(url),
+                mapSharePathToVirtual(text)
+            ].filter((value) => /^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(value));
+            if (candidates.length) {
+                try {
+                    const { isNativeStorageDirectory } = await import("fl-ui/explorer/storage-bridge");
+                    for (const candidate of candidates) {
+                        if (await isNativeStorageDirectory(candidate)) {
+                            directoryShare = true;
+                            break;
+                        }
+                    }
+                } catch {
+                    /* web / no bridge */
+                }
+            }
+        }
         const files: File[] = [];
         const local = isAndroidLocalShareUri(url) || isAndroidLocalShareUri(text) || isAndroidLocalShareUri(virtualPath);
         const wantFile = !directoryShare && (flagged || local || looksLikeFileShare({ ...echo, hasFile: flagged }));
@@ -230,10 +261,7 @@ const consumeNativePendingShare = async (): Promise<{
         };
         if (wantFile) await pullFile();
         if (!directoryShare && !files.length) {
-            const virtual = String(url || text || "")
-                .trim()
-                .replace(/^file:\/\/(?:localhost)?/i, "")
-                .replace(/^(?:\/storage\/emulated\/0|\/mnt\/sdcard)(?=\/|$)/i, "/sdcard");
+            const virtual = mapSharePathToVirtual(url || text || "");
             if (/^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(virtual)) {
                 try {
                     const { readNativeStorageFile } = await import("fl-ui/explorer/storage-bridge");
@@ -248,9 +276,16 @@ const consumeNativePendingShare = async (): Promise<{
             const status = await invokeCwsPlatformIPC({ channel: "storage:all-files-status" }).catch(() => null);
             const granted = Boolean((status?.echo as { allFilesAccess?: boolean } | undefined)?.allFilesAccess);
             if (!granted) {
-                await invokeCwsPlatformIPC({ channel: "storage:all-files-request" }).catch(() => null);
-                const { showToast } = await import("./toast");
-                showToast({ message: "Allow all-files access, then share the file again", kind: "warning" });
+                try {
+                    const { requestAllFilesAccessIfNeeded } = await import("fl-ui/explorer/storage-bridge");
+                    const requested = await requestAllFilesAccessIfNeeded("all-files-required");
+                    if (requested) {
+                        const { showToast } = await import("./toast");
+                        showToast({ message: "Allow all-files access, then share the file again", kind: "warning" });
+                    }
+                } catch {
+                    /* web / no bridge */
+                }
                 /* WHY: do not ack — stash stays until the user shares again with the grant. */
                 return null;
             }
@@ -267,14 +302,12 @@ const consumeNativePendingShare = async (): Promise<{
                 payload: stashedAt ? { stashedAt } : {}
             }).catch(() => null);
         }
-        const mappedUrl = String(virtualPath || url || text || "")
-            .trim()
-            .replace(/^file:\/\/(?:localhost)?/i, "")
-            .replace(/^(?:\/storage\/emulated\/0|\/mnt\/sdcard)(?=\/|$)/i, "/sdcard");
+        const mappedUrl = mapSharePathToVirtual(String(virtualPath || url || text || ""));
         if (/^\/(?:sdcard|saf|saf-mounts)(?:\/|$)/i.test(mappedUrl)) url = mappedUrl;
         if (directoryShare) {
-            const dir = url || mappedUrl;
+            let dir = url || mappedUrl;
             if (!dir) return null;
+            if (!dir.endsWith("/")) dir = `${dir}/`;
             return { text: "", title: "", url: dir, name: "", mime: "", files: [] };
         }
         if (!text && !url && !files.length) return null;
