@@ -28,7 +28,19 @@ const SHAPE_OPTIONS: Array<[string, string]> = [
     ["squircle", "Squircle"],
     ["circle", "Circle"],
     ["square", "Rounded square"],
-    ["wavy", "Wavy"]
+    ["rounded", "Rounded"],
+    ["blob", "Blob"],
+    ["hexagon", "Hexagon"],
+    ["diamond", "Diamond"],
+    ["star", "Star"],
+    ["badge", "Badge"],
+    ["heart", "Heart"],
+    ["clover", "Clover"],
+    ["flower", "Flower"],
+    ["egg", "Egg"],
+    ["tear", "Tear"],
+    ["wavy", "Wavy"],
+    ["shapeless", "Shapeless"]
 ];
 
 const ACTION_OPTIONS: Array<[string, string]> = [
@@ -68,7 +80,9 @@ const ICON_SCALE_OPTIONS: Array<[string, string]> = [
     ["fit", "Fit (1.0 — no zoom)"],
     ["fill", "Fill (1.28 — adaptive default)"],
     ["zoom", "Zoom (1.5)"],
-    ["max", "Max (1.75)"]
+    ["max", "Max (1.75)"],
+    ["ultra", "Ultra (2)"],
+    ["extreme", "Extreme (2.25)"]
 ];
 
 const ALLOWED_SHAPES = new Set(SHAPE_OPTIONS.map(([value]) => value));
@@ -104,6 +118,8 @@ const normalizeIconScale = (
     if (v === "adaptive" || v === "1.28") return "fill";
     if (v === "1.5") return "zoom";
     if (v === "large" || v === "1.75") return "max";
+    if (v === "x-large" || v === "2") return "ultra";
+    if (v === "xx-large" || v === "2.25") return "extreme";
     return (ALLOWED_ICON_SCALES.has(v) ? v : fallback) as NonNullable<WorkspaceGrid["iconScale"]>;
 };
 

@@ -508,7 +508,23 @@ export const wallpaperState = makeUIState(WALLPAPER_KEY, () => observe({
 
 export const persistWallpaper = () => (wallpaperState as any)?.$save?.();
 
-export type GridShape = "square" | "squircle" | "circle" | "rounded" | "hexagon" | "diamond";
+export type GridShape =
+    | "square"
+    | "squircle"
+    | "circle"
+    | "rounded"
+    | "blob"
+    | "hexagon"
+    | "diamond"
+    | "star"
+    | "badge"
+    | "heart"
+    | "clover"
+    | "flower"
+    | "egg"
+    | "tear"
+    | "wavy"
+    | "shapeless";
 
 export interface GridLayoutSettings {
     columns: number;

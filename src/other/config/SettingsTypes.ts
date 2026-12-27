@@ -65,7 +65,7 @@ export type GridShape =
     | "square" | "squircle" | "circle" | "rounded" | "blob"     // Border-radius based
     | "hexagon" | "diamond" | "star" | "badge" | "heart"        // Clip-path polygonal
     | "clover" | "flower"                                        // Clip-path decorative
-    | "egg" | "tear" | "wavy";                                           // Asymmetric / procedural
+    | "egg" | "tear" | "wavy" | "shapeless";                    // Asymmetric / icon silhouette
 
 export type CustomInstruction = {
     id: string;
@@ -552,9 +552,9 @@ export type AppSettings = {
             | "transfer";
         /**
          * Bitmap zoom inside icon plates.
-         * `compact` | `fit` | `fill` (adaptive ~1.28) | `zoom` | `max`
+         * `compact` | `fit` | `fill` (adaptive ~1.28) | `zoom` | `max` | `ultra` | `extreme`
          */
-        iconScale?: "compact" | "fit" | "fill" | "zoom" | "max";
+        iconScale?: "compact" | "fit" | "fill" | "zoom" | "max" | "ultra" | "extreme";
     };
     /**
      * Where files go on open / share / launch-queue, per surface and kind.

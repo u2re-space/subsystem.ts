@@ -143,7 +143,8 @@ export const AdditionalSection: SectionConfig = {
                         // Asymmetric / procedural
                         { value: "tear", label: "Tear", shape: "tear" },
                         { value: "egg", label: "Egg", shape: "egg" },
-                        { value: "wavy", label: "Wavy", shape: "wavy" }
+                        { value: "wavy", label: "Wavy", shape: "wavy" },
+                        { value: "shapeless", label: "Shapeless", shape: "shapeless" }
                     ]
                 }
             ]
