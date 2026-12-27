@@ -205,10 +205,13 @@ const serviceWorkerPathBases = (): string[] => {
  */
 export const scopeForServiceWorkerScript = (swUrl: string): string => {
     try {
-        const origin = typeof globalThis !== "undefined" && (globalThis as any).location?.origin
-            ? String((globalThis as any).location.origin)
-            : "https://invalid.invalid";
-        const path = new URL(swUrl, `${origin}/`).pathname;
+        const loc = typeof globalThis !== "undefined" ? (globalThis as any).location : undefined;
+        const docBase = typeof globalThis !== "undefined" ? (globalThis as any).document?.baseURI : "";
+        const base =
+            (docBase && String(docBase)) ||
+            (loc?.href && String(loc.href)) ||
+            `${loc?.origin || "https://invalid.invalid"}/`;
+        const path = new URL(swUrl, base).pathname;
         const slash = path.lastIndexOf("/");
         return slash <= 0 ? "/" : path.slice(0, slash + 1);
     } catch {
