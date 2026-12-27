@@ -41,11 +41,19 @@ export const ensureAppLayers = (
         canvasLayer.style.inset = "0";
         canvasLayer.style.zIndex = "0";
         canvasLayer.style.pointerEvents = "none";
+        canvasLayer.dataset.domCanvasLayer = "wallpaper";
+        canvasLayer.dataset.domCanvasMode = "canvas";
         initializeAppCanvasLayer(canvasLayer);
         return canvasLayer;
     };
 
     if (existingShell && existingOverlay) {
+        if (existingCanvas) {
+            existingCanvas.dataset.domCanvasLayer = "wallpaper";
+            existingCanvas.dataset.domCanvasMode = "canvas";
+        }
+        existingOverlay.dataset.domCanvasLayer = "top";
+        existingOverlay.dataset.domCanvasMode = "dom";
         let canvasLayer: HTMLElement | null = existingCanvas;
         if (enableCanvasLayer && !canvasLayer) {
             canvasLayer = createCanvasLayer();
@@ -165,6 +173,8 @@ export const ensureAppLayers = (
     overlayLayer.style.pointerEvents = "none";
     overlayLayer.style.background = "transparent";
     overlayLayer.style.backgroundColor = "transparent";
+    overlayLayer.dataset.domCanvasLayer = "top";
+    overlayLayer.dataset.domCanvasMode = "dom";
 
     if (canvasLayer) {
         mountElement.append(canvasLayer);
