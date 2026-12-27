@@ -4,6 +4,7 @@
 
 import { dropStaleServiceWorkerRegistrations, ensureServiceWorkerRegistered } from "./sw-url";
 import { safeCachesDelete, safeCachesKeys } from "./sw-cache";
+import { setupInstallPrompt } from "./pwa-install";
 
 const IS_DEV = Boolean((import.meta as any)?.env?.DEV);
 const AUTO_RELOAD_COOLDOWN_MS = 2 * 60 * 1000;
@@ -548,24 +549,8 @@ export const initPWA = async () => {
             }
         });
 
-        // Handle install prompt for PWA
-        let deferredPrompt: any = null;
-        globalThis?.addEventListener?.('beforeinstallprompt', (e) => {
-            console.log('[PWA] Install prompt available');
-            e.preventDefault();
-            deferredPrompt = e;
-
-            // Dispatch event for app to show install button
-            globalThis?.dispatchEvent?.(new CustomEvent('pwa-install-available', {
-                detail: { prompt: deferredPrompt }
-            }));
-        });
-
-        // Handle successful installation
-        globalThis?.addEventListener?.('appinstalled', () => {
-            console.log('[PWA] App installed successfully');
-            deferredPrompt = null;
-        });
+        // Handle install prompt for PWA (idempotent; shared with Settings install buttons)
+        setupInstallPrompt();
 
         return registration;
     } catch (error) {

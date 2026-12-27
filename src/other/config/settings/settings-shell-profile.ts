@@ -8,7 +8,7 @@
  */
 
 import { isEnabledView } from "../../../routing/core/views";
-import { inferCwspSkuFromLocation, readCwspSku, type CwspSku } from "../ecosystem-skus";
+import { inferCwspSkuFromLocation, isProductionAppHost, readCwspSku, type CwspSku } from "../ecosystem-skus";
 import type { SettingsContributionContext } from "../SettingsContributions";
 
 /** Which built-in settings host variant to render. */
@@ -85,7 +85,7 @@ const DOCUMENT_HIDDEN_BUILTIN_TABS = ["server", "extension", "cwsp", "ai", "mcp"
 const PROCESS_HIDDEN_BUILTIN_TABS = ["server", "extension", "cwsp", "markdown"] as const;
 
 /**
- * Launcher / environment desktop: Appearance + Workspace + self-APK Updates.
+ * Launcher / environment desktop: Appearance + Workspace + Install & Update (PWA / APK / CRX).
  * INVARIANT: print/read/edit live on document; AI/WorkCenter on process; Control on transfer.
  * NOTE: `cwsp` is contributed (not built-in); same DOM selectors still remove the tab/panel.
  */
@@ -198,6 +198,7 @@ const isCentralHubHost = (): boolean => {
         if (sku && sku !== "launcher" && sku !== "crx") return false;
         const host = String(globalThis.location?.hostname || "").toLowerCase();
         if (host === "u2re.space" || host === "www.u2re.space") return true;
+        if (isProductionAppHost(host)) return true;
         if (host === "localhost" || host === "127.0.0.1" || host === "::1") return true;
         if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
         const surface = String(document.documentElement?.dataset?.cwspSurface || "").toLowerCase();
@@ -235,9 +236,13 @@ export const resolveEffectiveHubSettingsSection = (): HubSettingsSection | null 
     }
     try {
         const base = String(document.documentElement?.dataset?.cwspRouterBase || "").replace(/\/+$/, "");
-        if (base && base !== "/") return null;
         const path = String(globalThis.location?.pathname || "/").split("?")[0] || "/";
-        const segs = path.split("/").filter(Boolean);
+        let relativePath = path;
+        if (base && base !== "/") {
+            if (path !== base && !path.startsWith(`${base}/`)) return null;
+            relativePath = path.slice(base.length) || "/";
+        }
+        const segs = relativePath.split("/").filter(Boolean);
         if (segs[0]?.toLowerCase() !== "settings") return null;
         return canonicalHubSettingsSection(segs[1] || "");
     } catch {

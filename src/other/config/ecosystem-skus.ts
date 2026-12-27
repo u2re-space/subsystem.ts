@@ -146,6 +146,20 @@ export const siblingSkuForView = (view: string): Exclude<CwspSku, "launcher" | "
 
 export const HUB_PUBLIC_HOSTS = ["u2re.space", "www.u2re.space"] as const;
 
+/** Production single-origin PWA host: `https://u2eo.ru/apps/{shell,document,explorer,process,transfer}/`. */
+export const PRODUCTION_APP_ORIGIN = "https://u2eo.ru";
+export const PRODUCTION_APP_HOSTS = ["u2eo.ru", "www.u2eo.ru"] as const;
+export const PRODUCTION_APPS_BASE = "/apps";
+
+/** Mount path per SKU on the production host; shell is served at `/apps/`, not `/apps/shell/`. */
+export const PRODUCTION_APP_MOUNTS: Partial<Record<CwspSku, string>> = {
+    launcher: "/apps/",
+    document: "/apps/document/",
+    explorer: "/apps/explorer/",
+    process: "/apps/process/",
+    transfer: "/apps/transfer/"
+};
+
 export const SKU_PUBLIC_HOSTS: Record<Exclude<CwspSku, "launcher" | "crx">, readonly string[]> = {
     document: ["md.u2re.space", "www.md.u2re.space"],
     explorer: ["explorer.u2re.space", "www.explorer.u2re.space"],
@@ -202,7 +216,29 @@ export const isHubPublicHost = (hostname?: string): boolean => {
     return (HUB_PUBLIC_HOSTS as readonly string[]).includes(host);
 };
 
-/** Web `u2re.space` / LAN hub — not a Capacitor APK and not a dedicated SKU host. */
+export const isProductionAppHost = (hostname?: string): boolean => {
+    const host = String(hostname || currentHostname()).toLowerCase();
+    return (PRODUCTION_APP_HOSTS as readonly string[]).includes(host);
+};
+
+/** Path-based SKU on `u2eo.ru/apps/...` (`/apps/` = shell; named apps are siblings). */
+const productionSkuFromPath = (): CwspSku | "" => {
+    try {
+        const path = String(globalThis.location?.pathname || "/").split("?")[0] || "/";
+        const segments = path.split("/").filter(Boolean).map((part) => part.toLowerCase());
+        if (segments[0] !== "apps") return "";
+        const app = segments[1] || "";
+        if (!app || app === "shell" || app === "launcher") return "launcher";
+        return isCwspSku(app) && app !== "crx" ? app : "launcher";
+    } catch {
+        return "";
+    }
+};
+
+export const productionAppMountForSku = (sku: CwspSku): string | null =>
+    PRODUCTION_APP_MOUNTS[sku] || null;
+
+/** Web `u2re.space` / LAN hub or production `/apps/` shell — not Capacitor and not a dedicated SKU host. */
 export const isWebHubSurface = (): boolean => {
     if (isCwspNativeHost()) return false;
     // INVARIANT: the Neutralino / WebNative desktop shell is served from loopback
@@ -226,6 +262,7 @@ export const isWebHubSurface = (): boolean => {
         /* no globalThis */
     }
     const host = currentHostname();
+    if (isProductionAppHost(host)) return productionSkuFromPath() === "launcher";
     return isHubPublicHost(host) || isLanOrLoopbackHost(host);
 };
 
@@ -243,6 +280,10 @@ export const inferCwspSkuFromLocation = (): CwspSku | "" => {
     const stamped = readCwspSku();
     if (stamped) return stamped;
     const host = currentHostname();
+    if (isProductionAppHost(host)) {
+        const productionSku = productionSkuFromPath();
+        if (productionSku) return productionSku;
+    }
     for (const sku of Object.keys(SKU_PUBLIC_HOSTS) as Array<Exclude<CwspSku, "launcher" | "crx">>) {
         if (SKU_PUBLIC_HOSTS[sku].includes(host)) return sku;
     }
@@ -308,16 +349,58 @@ export const SKU_PUBLIC_HUB_PATH: Record<Exclude<CwspSku, "launcher" | "crx">, s
 /** Path or absolute URL for a sibling SKU. Hub keeps `/viewer` `/explorer` `/process`. */
 export const publicHrefForSku = (sku: Exclude<CwspSku, "launcher" | "crx">): string => {
     const host = currentHostname();
+    const productionMount = productionAppMountForSku(sku);
+    if (isProductionAppHost(host) && productionMount) return productionMount;
     const hosts = SKU_PUBLIC_HOSTS[sku];
     const path = SKU_PUBLIC_HUB_PATH[sku];
     if (hosts.includes(host)) return "/";
     if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) return path;
+    if (productionMount) return `${PRODUCTION_APP_ORIGIN}${productionMount}`;
     return `https://${hosts[0]}/`;
 };
 
 export const publicHrefForView = (view: string): string | null => {
     const sku = siblingSkuForView(normalizeNavViewId(view));
     return sku ? publicHrefForSku(sku) : null;
+};
+
+const currentOrigin = (): string => {
+    try {
+        return String(globalThis.location?.origin || "").replace(/\/+$/, "");
+    } catch {
+        return "";
+    }
+};
+
+/** Web app URL for a CWSP PWA (null for CRX / APK-only Calendar). */
+export const pwaAppUrlForSku = (sku: CwspSku): string | null => {
+    if (sku === "crx" || sku === "calendar") return null;
+    const host = currentHostname();
+    const origin = currentOrigin();
+    const productionMount = productionAppMountForSku(sku);
+    if (origin && isProductionAppHost(host)) {
+        return productionMount ? `${origin}${productionMount}` : null;
+    }
+    const onHubOrLan = isHubPublicHost(host) || isLanOrLoopbackHost(host);
+    if (sku === "launcher") {
+        if (origin && onHubOrLan) return `${origin}/`;
+        return `${PRODUCTION_APP_ORIGIN}/apps/`;
+    }
+    if (origin && SKU_PUBLIC_HOSTS[sku].includes(host)) return `${origin}/`;
+    if (origin && onHubOrLan) return `${origin}${SKU_PUBLIC_HUB_PATH[sku]}/`;
+    if (productionMount) return `${PRODUCTION_APP_ORIGIN}${productionMount}`;
+    return `https://${SKU_PUBLIC_HOSTS[sku][0]}/`;
+};
+
+/** Manifest URL for navigator.install() and related-app discovery. */
+export const pwaManifestUrlForSku = (sku: CwspSku): string | null => {
+    const appUrl = pwaAppUrlForSku(sku);
+    if (!appUrl) return null;
+    try {
+        return new URL("pwa/manifest.json", appUrl).href;
+    } catch {
+        return null;
+    }
 };
 
 export const isCwspNativeHost = (): boolean => {

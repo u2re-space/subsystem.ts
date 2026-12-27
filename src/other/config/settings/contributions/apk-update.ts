@@ -2,9 +2,10 @@
  * Filename: apk-update.ts
  * FullPath: modules/projects/subsystem/src/other/config/settings/contributions/apk-update.ts
  * FIND:apk-update
- * TAG:sku,apk-update
- * Change date and time: 18.05.00_27.08.2026
- * Reason for changes: Fleet rows show gateway vs installed; newer code or name is an update.
+ * TAG:sku,apk-update,pwa-install
+ * Change date and time: 20.35.00_27.12.2026
+ * Reason for changes: One per-app Install & Update list (PWA + APK + CRX buttons together);
+ *   remove duplicated current/fleet sections and move hub PWA update to one shared action.
  */
 
 import {
@@ -14,28 +15,92 @@ import {
 import type { AppSettings } from "../../SettingsTypes";
 import {
     apkManifestForSku,
+    pwaAppUrlForSku,
+    pwaManifestUrlForSku,
     readCwspSku,
     type CwspSku
 } from "../../ecosystem-skus";
+import { apkNameForSku } from "../../apk-releases";
 import {
     settingsButton,
     settingsButtonRow,
     settingsHint,
     settingsPanel,
     settingsSelectField,
+    settingsTextField,
     type SettingsPanelChild
 } from "../settings-contribution-ui";
 
-/** Sibling APKs the launcher may check / sideload. CRX has no package. */
-const FLEET_SKUS: readonly { sku: Exclude<CwspSku, "crx" | "launcher">; label: string }[] = [
-    { sku: "explorer", label: "Explorer" },
-    { sku: "document", label: "Document" },
-    { sku: "process", label: "Process" },
-    { sku: "calendar", label: "Calendar" },
-    { sku: "transfer", label: "Transfer" }
+/** Per-app rows on the hub. Calendar has no PWA, only an APK. */
+const HUB_APP_SKUS: readonly Exclude<CwspSku, "crx">[] = [
+    "launcher",
+    "explorer",
+    "document",
+    "process",
+    "calendar",
+    "transfer"
 ];
 
+const SKU_LABELS: Record<CwspSku, string> = {
+    launcher: "CWSP-shell",
+    transfer: "CWSP-transfer",
+    explorer: "CWSP-explorer",
+    document: "CWSP-document",
+    process: "CWSP-process",
+    calendar: "CWSP-calendar",
+    crx: "CWSP-crx"
+};
+
+const isCapacitorNativeHost = (): boolean => {
+    try {
+        const g = globalThis as {
+            Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+            __CWS_NATIVE__?: boolean;
+        };
+        const platform = g.Capacitor?.getPlatform?.();
+        return Boolean(
+            g.Capacitor?.isNativePlatform?.() ||
+                platform === "android" ||
+                platform === "ios" ||
+                g.__CWS_NATIVE__ === true
+        );
+    } catch {
+        return false;
+    }
+};
+
+const isAndroidBrowser = (): boolean => {
+    try {
+        return /Android/i.test(String(globalThis.navigator?.userAgent || ""));
+    } catch {
+        return false;
+    }
+};
+
+const isDesktopChrome = (): boolean => {
+    if (isAndroidBrowser()) return false;
+    try {
+        const ua = String(globalThis.navigator?.userAgent || "");
+        if (/Edg\/|OPR\/|Firefox\//i.test(ua)) return false;
+        return /Chrome\/|Chromium\//i.test(ua);
+    } catch {
+        return false;
+    }
+};
+
 const skuOf = (ctx: SettingsContributionContext): CwspSku | "" => ctx.sku || readCwspSku();
+
+const shortUrl = (raw: string): string => {
+    const value = String(raw || "").trim();
+    if (!value) return "";
+    try {
+        const url = new URL(value, globalThis.location?.href || undefined);
+        const origin = String(globalThis.location?.origin || "");
+        return url.origin === origin ? url.pathname : `${url.hostname}${url.pathname}`;
+    } catch {
+        return value;
+    }
+};
 
 const versionHint = (sku: CwspSku, text: string): HTMLElement => {
     const p = document.createElement("p");
@@ -46,71 +111,212 @@ const versionHint = (sku: CwspSku, text: string): HTMLElement => {
     return p;
 };
 
-const skuButtons = (sku: CwspSku): HTMLElement => {
-    const check = settingsButton("Check", "apk-update-check");
-    const install = settingsButton("Download & install", "apk-update-install", { primary: true });
-    check.setAttribute("data-apk-sku", sku);
-    install.setAttribute("data-apk-sku", sku);
-    return settingsButtonRow(check, install);
+const pwaStatusHint = (sku: CwspSku, text: string): HTMLElement => {
+    const p = document.createElement("p");
+    p.className = "field-hint";
+    p.setAttribute("data-pwa-status", "1");
+    p.setAttribute("data-pwa-sku", sku);
+    p.textContent = text;
+    return p;
 };
 
-const fleetRow = (sku: Exclude<CwspSku, "crx">, label: string): HTMLElement => {
+const pwaFamilyStatusHint = (sku: CwspSku, text: string): HTMLElement => {
+    const p = document.createElement("p");
+    p.className = "field-hint";
+    p.setAttribute("data-pwa-family-status", "1");
+    p.setAttribute("data-pwa-sku", sku);
+    p.textContent = text;
+    return p;
+};
+
+const openLinkForSku = (sku: CwspSku): HTMLElement | null => {
+    const appUrl = pwaAppUrlForSku(sku);
+    if (!appUrl) return null;
+    const open = document.createElement("a");
+    open.className = "view-settings__btn";
+    open.href = appUrl;
+    open.target = "_blank";
+    open.rel = "noopener";
+    open.textContent = "Open";
+    open.setAttribute("data-pwa-open-link", sku);
+    return open;
+};
+
+type AppRowOptions = {
+    native: boolean;
+    pwa: boolean;
+    isCurrentPwa: boolean;
+    apk: boolean;
+    crx: boolean;
+};
+
+const appRow = (sku: Exclude<CwspSku, "crx">, label: string, opts: AppRowOptions): HTMLElement => {
     const wrap = document.createElement("div");
     wrap.className = "apk-update-fleet-row";
-    wrap.setAttribute("data-apk-sku-row", sku);
+    if (opts.pwa) wrap.setAttribute("data-pwa-sku-row", sku);
+    if (opts.apk) wrap.setAttribute("data-apk-sku-row", sku);
+
     const title = document.createElement("h4");
     title.textContent = label;
-    const manifest = apkManifestForSku(sku);
-    wrap.append(
-        title,
-        versionHint(sku, "Not checked — tap Check"),
-        skuButtons(sku),
-        settingsHint(
-            sku === "transfer"
-                ? `Reads ${manifest} (ecosystem token). Newer versionCode or versionName is an update.`
-                : `Reads ${manifest}. Newer versionCode or versionName is an update.`
-        )
-    );
+    wrap.appendChild(title);
+
+    const buttons: Array<HTMLElement | null> = [];
+    if (opts.pwa) {
+        if (opts.isCurrentPwa) {
+            wrap.appendChild(pwaStatusHint(sku, "Tap Install PWA or Update & reload."));
+            buttons.push(settingsButton("Install PWA", "pwa-install-current", { primary: true }));
+            buttons.push(settingsButton("Check update", "pwa-update-check"));
+            buttons.push(settingsButton("Update & reload", "pwa-update-apply"));
+            buttons.push(settingsButton("Reload from network", "pwa-reload"));
+        } else {
+            wrap.appendChild(pwaFamilyStatusHint(sku, "PWA — available from this hub"));
+            const manifest = pwaManifestUrlForSku(sku) || "";
+            const appUrl = pwaAppUrlForSku(sku) || "";
+            if (manifest) {
+                const install = settingsButton("Install PWA", "pwa-install-sibling", { primary: true });
+                install.setAttribute("data-pwa-sku", sku);
+                install.setAttribute("data-pwa-manifest", manifest);
+                install.setAttribute("data-pwa-open", appUrl);
+                buttons.push(install);
+            }
+            buttons.push(openLinkForSku(sku));
+        }
+    }
+
+    if (opts.apk) {
+        wrap.appendChild(
+            versionHint(
+                sku,
+                opts.native
+                    ? "Installed version: … (tap Check to refresh)"
+                    : "Remote version: tap Check"
+            )
+        );
+        const check = settingsButton("Check APK", "apk-update-check");
+        const install = settingsButton("Download & install APK", "apk-update-install", {
+            primary: !opts.pwa
+        });
+        check.setAttribute("data-apk-sku", sku);
+        install.setAttribute("data-apk-sku", sku);
+        buttons.push(check, install);
+    }
+
+    if (opts.crx) {
+        buttons.push(
+            settingsButton("Install CRX", "crx-install", { primary: !opts.pwa && !opts.apk }),
+            settingsButton("Copy CRX link", "crx-copy-url")
+        );
+    }
+
+    const visibleButtons = buttons.filter(Boolean) as HTMLElement[];
+    if (visibleButtons.length) wrap.appendChild(settingsButtonRow(...visibleButtons));
+
+    const details: string[] = [];
+    if (opts.pwa) {
+        const manifest = pwaManifestUrlForSku(sku);
+        if (manifest) details.push(`PWA: ${shortUrl(manifest)}`);
+    }
+    if (opts.apk) {
+        const manifest = apkManifestForSku(sku);
+        if (manifest) details.push(`APK: ${apkNameForSku(sku)} (${manifest})`);
+    }
+    if (opts.crx) details.push("CRX: /releases/chrome/cwsp-crx.crx");
+    if (details.length) wrap.appendChild(settingsHint(details.join(" · ")));
+
     return wrap;
 };
 
 const apkUpdateFields = (ctx: SettingsContributionContext): SettingsPanelChild[] => {
-    const sku = skuOf(ctx);
-    const manifest = sku ? apkManifestForSku(sku) : "";
+    const activeSku = skuOf(ctx) || "launcher";
+    const native = isCapacitorNativeHost();
+    const android = native || isAndroidBrowser();
+    const desktopChrome = !android && isDesktopChrome();
     const hostSku = readCwspSku();
     const hubSection = String(ctx.hubSection || "hub");
-    const fromLauncher = hostSku === "launcher" && sku && sku !== "launcher";
-    const showFleet = hostSku === "launcher" && (!ctx.hubSection || hubSection === "hub");
+    const hubRoot = !ctx.hubSection || hubSection === "hub";
+    const actualSku = ((hostSku || (ctx.surface === "environment" ? "launcher" : activeSku)) as CwspSku) || "launcher";
+    const showFleet =
+        (hostSku === "launcher" || ctx.sku === "launcher" || ctx.surface === "environment") &&
+        hubRoot;
+    const showPwa = !native && ctx.surface !== "crx" && !ctx.isExtension;
+    const canApk = android && activeSku !== "crx";
+    const canCrx = desktopChrome && showFleet;
+    const fields: SettingsPanelChild[] = [];
 
-    const hint = fromLauncher
-        ? sku === "transfer"
-            ? "Updates CWSP-transfer (`latest.json` / space.u2re.cwsp). Needs ecosystem token."
-            : `Updates the installed ${sku} APK (${manifest || "channel"}).`
-        : sku === "launcher"
-          ? "This launcher reads latest-launcher.json. Other ecosystem APKs are listed below when this is the Shell APK."
-          : sku === "transfer"
-            ? "This hub APK reads latest.json (ecosystem token). Other SKUs are not installed from here."
-            : manifest
-              ? `This app reads ${manifest} for its own APK only.`
-              : "Checks the gateway release that matches this installed package.";
+    if (!native && ctx.surface !== "crx" && !ctx.isExtension) {
+        fields.push(
+            settingsHint(
+                "Each app row groups its available PWA, APK, and (for CWSP-shell) CRX actions. PWA installs use browser consent; PWA updates check this page's service worker."
+            )
+        );
+    } else if (canApk) {
+        fields.push(
+            settingsHint(
+                "Each app row updates its Capacitor APK. CWSP-transfer needs the ecosystem token; other launcher/sibling APKs are public."
+            )
+        );
+    }
 
-    const fields: SettingsPanelChild[] = [
-        showFleet ? "This launcher" : "App update (dev)",
-        versionHint((sku || "launcher") as CwspSku, "Installed version: … (tap Check to refresh)"),
-        settingsSelectField("Update source", "shell.apkUpdateSource", [
-            ["wan", "WAN — https://45.147.121.152:8434"],
-            ["lan", "LAN — https://192.168.0.200:8434"],
-            ["relay", "Current Relay (core.endpointUrl)"]
-        ]),
-        skuButtons((sku || "launcher") as CwspSku),
-        settingsHint(hint)
-    ];
+    if (canApk || canCrx) {
+        fields.push(
+            settingsSelectField("Download source", "shell.apkUpdateSource", [
+                ["wan", "WAN — https://45.147.121.152:8434"],
+                ["lan", "LAN — https://192.168.0.200:8434"],
+                ["relay", "Current Relay (core.endpointUrl)"]
+            ])
+        );
+    }
 
-    if (showFleet) {
-        fields.push("Ecosystem APKs", settingsHint("Check or install Explorer, Document, Process, Calendar, and Transfer from this launcher."));
-        for (const row of FLEET_SKUS) {
-            fields.push(fleetRow(row.sku, row.label));
-        }
+    if (showFleet && canApk) {
+        fields.push(
+            settingsTextField(
+                "Ecosystem token (CWSP-transfer APK)",
+                "core.ecosystemToken",
+                "shared ecosystem key",
+                "password"
+            ),
+            settingsHint("Required for the token-gated CWSP-transfer APK; launcher and sibling APKs are public.")
+        );
+    }
+
+    const rowSkus: Array<Exclude<CwspSku, "crx">> = showFleet ? [...HUB_APP_SKUS] : activeSku === "crx" ? [] : [activeSku];
+    for (const sku of rowSkus) {
+        const pwa = showPwa && Boolean(pwaManifestUrlForSku(sku)) && (showFleet || sku === activeSku);
+        const isCurrentPwa = pwa && actualSku === sku;
+        const apk = canApk;
+        const crx = canCrx && sku === "launcher";
+        if (!pwa && !apk && !crx) continue;
+        fields.push(
+            appRow(sku, `${SKU_LABELS[sku]}${isCurrentPwa ? " (this app)" : ""}`, {
+                native,
+                pwa,
+                isCurrentPwa,
+                apk,
+                crx
+            })
+        );
+    }
+
+    if (showFleet && !native && ctx.surface !== "crx" && !ctx.isExtension) {
+        const status = document.createElement("p");
+        status.className = "field-hint";
+        status.setAttribute("data-pwa-siblings-status", "1");
+        status.textContent = "Updates same-origin CWSP PWAs via /api/vds/apps (or the production /apps mounts when the API is absent).";
+        fields.push(
+            settingsButtonRow(settingsButton("Update hosted PWAs via API", "pwa-update-siblings")),
+            status
+        );
+    }
+
+    if (!fields.length) {
+        fields.push(
+            "App update",
+            settingsHint(
+                activeSku === "launcher"
+                    ? "Install/update controls appear on the PWA and Android builds; this host has no APK/CRX target."
+                    : `This host has no install target for ${SKU_LABELS[activeSku] || activeSku}.`
+            )
+        );
     }
 
     return fields;
@@ -119,11 +325,11 @@ const apkUpdateFields = (ctx: SettingsContributionContext): SettingsPanelChild[]
 export const registerApkUpdateSettingsContribution = (): (() => void) =>
     registerSettingsContribution({
         id: "apk-update",
-        label: "Updates",
+        label: "Install & Update",
         order: 90,
-        surfaces: ["capacitor", "native", "environment"],
+        surfaces: ["environment", "web", "markdown", "capacitor", "native"],
         render: (ctx: SettingsContributionContext) =>
-            settingsPanel("apk-update", "Updates", apkUpdateFields(ctx)),
+            settingsPanel("apk-update", "Install & Update", apkUpdateFields(ctx)),
         load: (settings: AppSettings, panel: HTMLElement) => {
             const src = panel.querySelector(
                 '[data-field="shell.apkUpdateSource"]'

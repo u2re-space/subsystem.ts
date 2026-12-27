@@ -55,58 +55,24 @@ export { publishSwFrontendResult, publishSwShareReceived, PROCESS_PENDING_PATH, 
 // INSTALL PROMPT HANDLING
 // ============================================================================
 
-let deferredPrompt: BeforeInstallPromptEvent | null = null;
-
-interface BeforeInstallPromptEvent extends Event {
-    prompt(): Promise<void>;
-    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-/**
- * Setup install prompt handling - call this early in app initialization
- */
-export function setupInstallPrompt(): void {
-    globalThis?.addEventListener?.("beforeinstallprompt", (e) => {
-        e.preventDefault();
-        deferredPrompt = e as BeforeInstallPromptEvent;
-        console.log("[PWA] Install prompt available");
-        globalThis?.dispatchEvent?.(new CustomEvent("pwa-install-available"));
-    });
-
-    globalThis?.addEventListener?.("appinstalled", () => {
-        deferredPrompt = null;
-        console.log("[PWA] App installed");
-        globalThis?.dispatchEvent?.(new CustomEvent("pwa-installed"));
-    });
-}
-
-/**
- * Show install prompt to user
- */
-export async function showInstallPrompt(): Promise<boolean> {
-    if (!deferredPrompt) {
-        console.log("[PWA] No install prompt available");
-        return false;
-    }
-
-    try {
-        await deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        console.log("[PWA] Install prompt outcome:", outcome);
-        deferredPrompt = null;
-        return outcome === "accepted";
-    } catch (error) {
-        console.error("[PWA] Install prompt failed:", error);
-        return false;
-    }
-}
-
-/**
- * Check if install prompt is available
- */
-export function isInstallPromptAvailable(): boolean {
-    return deferredPrompt !== null;
-}
+export {
+    setupInstallPrompt,
+    showInstallPrompt,
+    isInstallPromptAvailable,
+    isWebInstallSupported,
+    supportsManifestInstall,
+    installCurrentPwa,
+    installPwaFromManifest,
+    getInstalledRelatedApps,
+    checkPwaUpdate,
+    updateCurrentPwa,
+    forceReloadPwa,
+    updateSiblingPwasFromApi,
+    type PwaInstallOutcome,
+    type PwaInstallResult,
+    type PwaUpdateStatus,
+    type SiblingPwaUpdateResult
+} from "./pwa-install";
 
 // ============================================================================
 // UPDATE HANDLING

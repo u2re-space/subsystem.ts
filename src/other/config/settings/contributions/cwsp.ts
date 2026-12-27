@@ -2,7 +2,7 @@
  * Filename: cwsp.ts
  * FullPath: modules/projects/subsystem/src/other/config/settings/contributions/cwsp.ts
  * Change date and time: 23.09.20_23.08.2026
- * Reason for changes: APK update left this tab — each Capacitor SKU owns its own Updates panel.
+ * Reason for changes: APK update left this tab — each Capacitor SKU owns its own Install & Update panel.
  *   CRX: Control pairing UI (persistent session) on CWSP tab.
  *   2026-07-21: Files transfer section (W5) — destinations, allow-share-to-all,
  *   open-for-share / inbound modes, byte transport hint.

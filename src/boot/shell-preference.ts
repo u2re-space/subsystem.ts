@@ -16,7 +16,7 @@
  */
 
 import type { ShellId } from "./types";
-import { inferCwspSkuFromLocation } from "com/config/ecosystem-skus";
+import { inferCwspSkuFromLocation, isProductionAppHost, PRODUCTION_APPS_BASE } from "com/config/ecosystem-skus";
 import { getHistoryBasePath } from "./history-base";
 
 export const LS_BOOT_SHELL_LAST_ACTIVE = "rs-boot-shell-last-active";
@@ -27,7 +27,7 @@ export const LS_BOOT_REMEMBER = "rs-boot-remember";
 const LAST_ACTIVE_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * VDS public hub (`apps/.../vds-main` → u2re.space) stamps `data-cwsp-surface="vds-main"`.
+ * VDS public hub (`apps/.../vds-main` → u2re.space / u2eo.ru/apps/) stamps `data-cwsp-surface="vds-main"`.
  * WHY: bookmarks / deep links often carry `?shell=minimal` from Capacitor/control; hub must stay desktop.
  */
 export function isForcedEnvironmentBootSurface(): boolean {
@@ -36,10 +36,13 @@ export function isForcedEnvironmentBootSurface(): boolean {
             return false;
         }
         const host = String(globalThis.location?.hostname || "").toLowerCase();
-        const isHub = host === "u2re.space" || host === "www.u2re.space";
-        if (!isHub) return false;
-        // Sibling SKU mounts (/explorer, /markdown, …) are standalone modules, not the desktop hub.
-        return !getHistoryBasePath();
+        const isLegacyHub = host === "u2re.space" || host === "www.u2re.space";
+        const isProductionHub = isProductionAppHost(host);
+        if (!isLegacyHub && !isProductionHub) return false;
+        const base = getHistoryBasePath();
+        // Sibling SKU mounts (/explorer, /markdown, /apps/document, …) are standalone modules, not the desktop hub.
+        if (base) return isProductionHub && base === PRODUCTION_APPS_BASE;
+        return true;
     } catch {
         return false;
     }

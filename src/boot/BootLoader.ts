@@ -38,6 +38,7 @@ import { isEnabledView, pickEnabledView } from "com/routing/core/views";
 import { applyHubSocketFromSettings } from "./hub-socket-boot";
 import { ensureCapacitorBridgeDaemonStarted } from "./capacitor-settings-permissions";
 import { ensureAppLayers } from "shared/routing/app-layers";
+import { setupInstallPrompt } from "com/routing/pwa/pwa-install";
 
 
 // ============================================================================
@@ -256,6 +257,12 @@ export class BootLoader {
                 void import("fl-ui/explorer/storage-bridge")
                     .then((mod) => mod.ensureNativeStorageProvide())
                     .catch(() => undefined);
+            }
+            // Capture beforeinstallprompt before Settings opens (all hosts share the same helper).
+            try {
+                setupInstallPrompt();
+            } catch {
+                /* non-DOM */
             }
             /* PERF: debug capture must not sit on the first-paint path. */
             void import("./frontend-debug-capture")
