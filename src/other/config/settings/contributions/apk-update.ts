@@ -31,7 +31,7 @@ import {
     type SettingsPanelChild
 } from "../settings-contribution-ui";
 
-/** Per-app rows on the hub. Calendar has no PWA, only an APK. */
+/** Per-app rows on the hub. */
 const HUB_APP_SKUS: readonly Exclude<CwspSku, "crx">[] = [
     "launcher",
     "explorer",
@@ -129,6 +129,14 @@ const pwaFamilyStatusHint = (sku: CwspSku, text: string): HTMLElement => {
     return p;
 };
 
+const crxStatusHint = (text: string): HTMLElement => {
+    const p = document.createElement("p");
+    p.className = "field-hint";
+    p.setAttribute("data-crx-status", "1");
+    p.textContent = text;
+    return p;
+};
+
 const openLinkForSku = (sku: CwspSku): HTMLElement | null => {
     const appUrl = pwaAppUrlForSku(sku);
     if (!appUrl) return null;
@@ -202,8 +210,14 @@ const appRow = (sku: Exclude<CwspSku, "crx">, label: string, opts: AppRowOptions
     }
 
     if (opts.crx) {
+        wrap.appendChild(crxStatusHint("Remote CRX version: tap Check CRX"));
         buttons.push(
-            settingsButton("Install CRX", "crx-install", { primary: !opts.pwa && !opts.apk }),
+            settingsButton("Check CRX", "crx-check"),
+            settingsButton("Install / update CRX", "crx-install", {
+                primary: !opts.pwa && !opts.apk
+            }),
+            settingsButton("Download CRX", "crx-download"),
+            settingsButton("Download ZIP", "crx-download-zip"),
             settingsButton("Copy CRX link", "crx-copy-url")
         );
     }
@@ -220,7 +234,7 @@ const appRow = (sku: Exclude<CwspSku, "crx">, label: string, opts: AppRowOptions
         const manifest = apkManifestForSku(sku);
         if (manifest) details.push(`APK: ${apkNameForSku(sku)} (${manifest})`);
     }
-    if (opts.crx) details.push("CRX: /releases/chrome/cwsp-crx.crx");
+    if (opts.crx) details.push("CRX: /releases/chrome/cwsp.crx · ZIP: /releases/chrome/cwsp-crx.zip");
     if (details.length) wrap.appendChild(settingsHint(details.join(" · ")));
 
     return wrap;

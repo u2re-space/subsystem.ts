@@ -146,7 +146,7 @@ export const siblingSkuForView = (view: string): Exclude<CwspSku, "launcher" | "
 
 export const HUB_PUBLIC_HOSTS = ["u2re.space", "www.u2re.space"] as const;
 
-/** Production single-origin PWA host: `https://u2eo.ru/apps/{shell,document,explorer,process,transfer}/`. */
+/** Production single-origin PWA host: `https://u2eo.ru/apps/{shell,document,explorer,process,calendar,transfer}/`. */
 export const PRODUCTION_APP_ORIGIN = "https://u2eo.ru";
 export const PRODUCTION_APP_HOSTS = ["u2eo.ru", "www.u2eo.ru"] as const;
 export const PRODUCTION_APPS_BASE = "/apps";
@@ -157,6 +157,7 @@ export const PRODUCTION_APP_MOUNTS: Partial<Record<CwspSku, string>> = {
     document: "/apps/document/",
     explorer: "/apps/explorer/",
     process: "/apps/process/",
+    calendar: "/apps/calendar/",
     transfer: "/apps/transfer/"
 };
 
@@ -372,9 +373,9 @@ const currentOrigin = (): string => {
     }
 };
 
-/** Web app URL for a CWSP PWA (null for CRX / APK-only Calendar). */
+/** Web app URL for a CWSP PWA (null for CRX only). */
 export const pwaAppUrlForSku = (sku: CwspSku): string | null => {
-    if (sku === "crx" || sku === "calendar") return null;
+    if (sku === "crx") return null;
     const host = currentHostname();
     const origin = currentOrigin();
     const productionMount = productionAppMountForSku(sku);

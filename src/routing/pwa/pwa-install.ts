@@ -358,13 +358,14 @@ export type SiblingPwaUpdateResult = {
     error?: string;
 };
 
-const SIBLING_PWA_SKUS: readonly CwspSku[] = ["launcher", "document", "explorer", "process", "transfer"];
+const SIBLING_PWA_SKUS: readonly CwspSku[] = ["launcher", "document", "explorer", "process", "calendar", "transfer"];
 
 const SIBLING_PWA_TITLES: Partial<Record<CwspSku, string>> = {
     launcher: "CWSP-shell",
     document: "CWSP-document",
     explorer: "CWSP-explorer",
     process: "CWSP-process",
+    calendar: "CWSP-calendar",
     transfer: "CWSP-transfer"
 };
 

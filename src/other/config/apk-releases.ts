@@ -139,5 +139,42 @@ export const fetchApkReleaseManifest = async (
     }
 };
 
-export const crxDownloadUrl = (base: string): string => `${base}/releases/chrome/cwsp-crx.crx`;
+export type CrxReleaseManifest = {
+    ok?: boolean;
+    version?: string;
+    extensionId?: string;
+    crx?: string;
+    crxUrl?: string;
+    zip?: string;
+    zipUrl?: string;
+    updateUrl?: string;
+    sha256?: string;
+    size?: number;
+    zipSha256?: string;
+    zipSize?: number;
+    builtAt?: string;
+};
+
+export const crxDownloadUrl = (base: string): string => `${base}/releases/chrome/cwsp.crx`;
+export const crxZipDownloadUrl = (base: string): string => `${base}/releases/chrome/cwsp-crx.zip`;
 export const crxUpdateManifestUrl = (base: string): string => `${base}/releases/chrome/updates.xml`;
+export const crxReleaseManifestUrl = (base: string): string => `${base}/releases/chrome/latest-crx.json`;
+
+export const fetchCrxReleaseManifest = async (base: string): Promise<CrxReleaseManifest> => {
+    const manifestUrl = crxReleaseManifestUrl(base);
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => controller.abort(), 8000);
+    try {
+        const res = await fetch(manifestUrl, {
+            method: "GET",
+            cache: "no-store",
+            credentials: "omit",
+            headers: { Accept: "application/json" },
+            signal: controller.signal
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status} reading ${manifestUrl}`);
+        return (await res.json()) as CrxReleaseManifest;
+    } finally {
+        globalThis.clearTimeout(timer);
+    }
+};
