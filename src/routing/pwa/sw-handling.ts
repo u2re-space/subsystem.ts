@@ -159,6 +159,26 @@ type LiveDocumentOpenDetail = {
     source?: string;
 };
 
+/**
+ * Drop staged launch/share bytes once the viewer accepted them. Otherwise the
+ * next cold boot / resume replays the previous document over newer edits.
+ * Never clear a newer stash while an older payload is still painting.
+ */
+const clearConsumedShareCache = (consumedTs?: number): void => {
+    const ts = Number(consumedTs || 0);
+    void (async () => {
+        try {
+            const cached = await consumeCachedShareTargetPayload({ clear: false });
+            if (!cached) return;
+            const cachedTs = Number(cached.meta?.timestamp || 0);
+            if (ts > 0 && cachedTs > ts) return;
+            await consumeCachedShareTargetPayload({ clear: true });
+        } catch {
+            /* cache optional */
+        }
+    })();
+};
+
 /** Paint the already-mounted Document viewer. Do not remount `/` ↔ `/viewer`. */
 const paintLiveDocumentShare = (payload: ShareDataInput, files: File[]): boolean => {
     if (typeof window === "undefined") return false;
@@ -181,7 +201,10 @@ const paintLiveDocumentShare = (payload: ShareDataInput, files: File[]): boolean
             }
         });
         window.dispatchEvent(ev);
-        return ev.defaultPrevented;
+        if (!ev.defaultPrevented) return false;
+        markShareConsumed(payload);
+        clearConsumedShareCache(payload.timestamp);
+        return true;
     } catch {
         return false;
     }
