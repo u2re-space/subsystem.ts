@@ -8,6 +8,7 @@
  */
 
 import { isCapacitorNative } from "./capacitor-permissions";
+import { routeCapacitorAppLink } from "./capacitor-app-link";
 import { splitMultiValueList } from "cwsp-shared/multi-value-list";
 
 type ShareAsset = {
@@ -181,26 +182,39 @@ const consumeNativePendingShare = async (): Promise<{
     name: string;
     mime: string;
     files: File[];
+    appLink?: boolean;
 } | null> => {
     try {
         const { invokeCwsPlatformIPC } = await import("com/routing/native/cws-bridge");
         const peek = await invokeCwsPlatformIPC({ channel: "launcher:pending-share" });
         if (!peek?.ok) return null;
-        /* INVARIANT: Document viewer owns the stash. Ack here leaves Open-with/Share blank. */
-        if (isDocumentSku()) return null;
         const echo = (peek.echo || peek) as {
             text?: string;
             title?: string;
             name?: string;
             mime?: string;
             url?: string;
+            uri?: string;
             path?: string;
             virtualPath?: string;
             directory?: boolean | string | number;
-            hasFile?: boolean;
+            hasFile?: boolean | string | number;
+            appLink?: boolean | string | number;
             stashedAt?: number | string;
         };
         const stashedAt = Number(echo.stashedAt || 0) || undefined;
+        const appLinkFlag =
+            echo.appLink === true || echo.appLink === "true" || echo.appLink === 1 || echo.appLink === "1";
+        const appLinkUrl = String(echo.url || echo.uri || "").trim();
+        if (appLinkFlag && appLinkUrl) {
+            await invokeCwsPlatformIPC({
+                channel: "launcher:ack-share",
+                payload: stashedAt ? { stashedAt } : {}
+            }).catch(() => null);
+            return { appLink: true, text: "", title: "", url: appLinkUrl, name: "", mime: "", files: [] };
+        }
+        /* INVARIANT: Document viewer owns the stash. Ack here leaves Open-with/Share blank. */
+        if (isDocumentSku()) return null;
         const flagged =
             echo.hasFile === true || echo.hasFile === "true" || (echo.hasFile as unknown) === 1 || echo.hasFile === "1";
         if (!echo.text && !echo.title && !echo.name && !echo.url && !flagged) return null;
@@ -352,12 +366,58 @@ const enqueueShareIngest = (job: () => Promise<void>): void => {
     ingestChain = ingestChain.then(job, job);
 };
 
+const waitForCwspBootReady = (timeoutMs = 8000): Promise<void> => {
+    try {
+        if (document.documentElement?.dataset?.cwspBoot === "ready") return Promise.resolve();
+    } catch {
+        /* ignore */
+    }
+    return new Promise<void>((resolve) => {
+        let done = false;
+        const finish = (): void => {
+            if (done) return;
+            done = true;
+            try {
+                window.removeEventListener("cwsp:boot-ready", finish);
+            } catch {
+                /* ignore */
+            }
+            resolve();
+        };
+        window.addEventListener("cwsp:boot-ready", finish, { once: true });
+        window.setTimeout(finish, timeoutMs);
+    });
+};
+
+const installTransferAppLinkBridge = (): void => {
+    const consume = async (): Promise<void> => {
+        try {
+            const { invokeCwsPlatformIPC } = await import("com/routing/native/cws-bridge");
+            const result = await invokeCwsPlatformIPC({ channel: "app:pending-link" });
+            const echo = (result?.echo || result) as { url?: string; uri?: string };
+            const url = String(echo?.url || echo?.uri || "").trim();
+            if (url) await routeCapacitorAppLink(url);
+        } catch {
+            /* bridge optional */
+        }
+    };
+    window.addEventListener("cws:appLink", () => {
+        void enqueueShareIngest(consume);
+    });
+    void enqueueShareIngest(async () => {
+        await waitForCwspBootReady();
+        await consume();
+    });
+};
+
 export const installCapacitorShareIntentBridge = (): void => {
     if (!isCapacitorNative() || installed) return;
     installed = true;
-    // WHY: Transfer APK ShareActivity + files-hub own inbound share.
-    // Viewer ingest is dead here (enabled views are network/settings/history).
-    if (isTransferSku()) return;
+    // WHY: Transfer APK ShareActivity + files-hub own inbound share; only App Links route via shell.
+    if (isTransferSku()) {
+        installTransferAppLinkBridge();
+        return;
+    }
 
     const handler = (ev: Event): void => {
         void (async () => {
@@ -429,22 +489,26 @@ export const installCapacitorShareIntentBridge = (): void => {
 
             enqueueShareIngest(async () => {
                 try {
-                    /* WHY: Document viewer owns pending-share. Ack here deletes the stash
-                     * before the painted view can pull, so the last markdown stays on screen. */
-                    if (pending && isDocumentSku()) {
-                        try {
-                            window.dispatchEvent(
-                                new CustomEvent("cwsp:document-open", { detail: { source: "share-intent" } })
-                            );
-                        } catch {
-                            /* viewer pull is also bound to cws:shareIntent */
-                        }
-                        return;
-                    }
                     if (pending) {
                         const native = await consumeNativePendingShare();
                         if (native) {
+                            if (native.appLink) {
+                                await routeCapacitorAppLink(native.url);
+                                return;
+                            }
                             await ingestParsedShare(native);
+                            return;
+                        }
+                        /* WHY: Document viewer owns pending-share. Ack here deletes the stash
+                         * before the painted view can pull, so the last markdown stays on screen. */
+                        if (isDocumentSku()) {
+                            try {
+                                window.dispatchEvent(
+                                    new CustomEvent("cwsp:document-open", { detail: { source: "share-intent" } })
+                                );
+                            } catch {
+                                /* viewer pull is also bound to cws:shareIntent */
+                            }
                             return;
                         }
                         /* WHY: pending Share Target is on disk. Event text is a 400-char clip — not the file. */
@@ -487,7 +551,12 @@ export const installCapacitorShareIntentBridge = (): void => {
         }
         enqueueShareIngest(async () => {
             const native = await consumeNativePendingShare().catch(() => null);
-            if (native) await ingestParsedShare(native);
+            if (!native) return;
+            if (native.appLink) {
+                await routeCapacitorAppLink(native.url);
+                return;
+            }
+            await ingestParsedShare(native);
         });
     };
     document.addEventListener("visibilitychange", pullPending);
@@ -513,6 +582,11 @@ export const installCapacitorShareIntentBridge = (): void => {
         });
         if (isDocumentSku() || isTransferSku()) return;
         const native = await consumeNativePendingShare().catch(() => null);
-        if (native) await ingestParsedShare(native);
+        if (!native) return;
+        if (native.appLink) {
+            await routeCapacitorAppLink(native.url);
+            return;
+        }
+        await ingestParsedShare(native);
     });
 };

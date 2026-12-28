@@ -487,6 +487,18 @@ export abstract class ShellBase implements Shell {
                     (globalThis as { document?: Document }).document?.documentElement?.dataset
                         ?.cwspFrameless || ""
                 ) === "1";
+            const framelessIframe =
+                framelessHost &&
+                (() => {
+                    try {
+                        return globalThis.self !== globalThis.top;
+                    } catch {
+                        return false;
+                    }
+                })();
+            const writeHistory = framelessIframe
+                ? globalThis?.history?.replaceState?.bind(globalThis.history)
+                : globalThis?.history?.pushState?.bind(globalThis.history);
             searchParams.set("shell", framelessHost ? "frameless" : this.id);
             if (framelessHost) searchParams.set("frameless", "1");
             // WHY: hub settings areas live in the path (`/settings/explorer`), not `?section=`.
@@ -510,7 +522,7 @@ export abstract class ShellBase implements Shell {
                 const next = new URL(newPathAndSearch, globalThis.location.origin);
                 const cur = new URL(globalThis.location.href);
                 if (next.pathname !== cur.pathname || next.search !== cur.search) {
-                    globalThis?.history?.pushState?.(
+                    writeHistory?.(
                         { viewId, params: mergedParams },
                         "",
                         next.pathname + next.search
@@ -521,7 +533,7 @@ export abstract class ShellBase implements Shell {
                     globalThis?.location?.pathname !== pathname ||
                     (globalThis?.location?.search || "") !== search
                 ) {
-                    globalThis?.history?.pushState?.(
+                    writeHistory?.(
                         { viewId, params: mergedParams },
                         "",
                         newPathAndSearch

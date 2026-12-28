@@ -432,6 +432,171 @@ export const isViewLocalToSurface = (view: string, sku = inferCwspSkuFromLocatio
     return local.includes(id);
 };
 
+const APP_LINK_VIEW_ALIASES: Record<string, string> = {
+    markdown: "viewer",
+    document: "viewer",
+    md: "viewer",
+    files: "explorer",
+    fm: "explorer",
+    process: "workcenter",
+    ai: "workcenter",
+    organizer: "calendar",
+    transfer: "network",
+    cwsp: "network"
+};
+
+const normalizeAppLinkViewToken = (raw: unknown): string => {
+    const key = String(raw ?? "").trim().toLowerCase();
+    if (!key) return "";
+    return APP_LINK_VIEW_ALIASES[key] || normalizeNavViewId(key);
+};
+
+const isKnownAppLinkViewForSku = (sku: CwspSku, view: string): boolean => {
+    const id = normalizeAppLinkViewToken(view);
+    if (!id) return false;
+    if (sku === "launcher" || sku === "crx") return true;
+    const local = SKU_LOCAL_NAV_VIEWS[sku] || [];
+    return !local.length ? true : local.includes(id);
+};
+
+const readAppLinkParams = (url: URL): Record<string, string> => {
+    const out: Record<string, string> = {};
+    url.searchParams.forEach((value, key) => {
+        const text = String(value ?? "").trim();
+        if (!text) return;
+        const lower = String(key || "").toLowerCase();
+        if (
+            lower === "shell" ||
+            lower === "frameless" ||
+            lower === "native" ||
+            lower === "protocol" ||
+            lower === "open"
+        ) {
+            return;
+        }
+        out[key] = text;
+    });
+    return out;
+};
+
+const splitAppLinkPath = (pathname: string): string[] => {
+    const parts = String(pathname || "/").split("/").filter(Boolean);
+    return parts.map((part) => {
+        try {
+            return decodeURIComponent(part);
+        } catch {
+            return part;
+        }
+    });
+};
+
+export type CwspAppLinkRoute = {
+    sku: CwspSku;
+    view: string;
+    params: Record<string, string>;
+    url: string;
+};
+
+/**
+ * Parse a CWSP app link (https PWA URL or friendly/protocol scheme) into a local SKU view.
+ * Used by Capacitor native shells so Android App Links and custom schemes route to the same views.
+ */
+export const parseCwspAppLink = (raw: string): CwspAppLinkRoute | null => {
+    const value = String(raw || "").trim();
+    if (!value) return null;
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        return null;
+    }
+    const params = readAppLinkParams(url);
+    const schemeSku = skuForAnyAppScheme(normalizeSchemeToken(url.protocol));
+    if (schemeSku) {
+        const requested = normalizeAppLinkViewToken(params.view || params.dest || "");
+        const view =
+            requested && isKnownAppLinkViewForSku(schemeSku, requested)
+                ? requested
+                : normalizeNavViewId(ECOSYSTEM_SKUS[schemeSku]?.defaultView || "home");
+        return { sku: schemeSku, view, params, url: url.toString() };
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+
+    const exactHost = url.hostname.toLowerCase();
+    const segs = splitAppLinkPath(url.pathname);
+    let sku: CwspSku | "" = "";
+    let viewSeg = "";
+
+    if ((PRODUCTION_APP_HOSTS as readonly string[]).includes(exactHost)) {
+        if (String(segs[0] || "").toLowerCase() !== "apps") return null;
+        const mount = String(segs[1] || "").toLowerCase();
+        if (!mount) {
+            sku = "launcher";
+            viewSeg = "";
+        } else if (mount === "shell" || mount === "launcher") {
+            sku = "launcher";
+            viewSeg = String(segs[2] || "");
+        } else if (isCwspSku(mount) && mount !== "crx") {
+            sku = mount as CwspSku;
+            viewSeg = String(segs[2] || "");
+        } else {
+            const mountView = normalizeAppLinkViewToken(mount);
+            const sibling = siblingSkuForView(mountView);
+            if (sibling) {
+                sku = sibling;
+                viewSeg = mount;
+            } else {
+                sku = "launcher";
+                viewSeg = String(segs[1] || "");
+            }
+        }
+    } else {
+        const dedicated = Object.entries(SKU_PUBLIC_HOSTS).find(([, hosts]) =>
+            (hosts as readonly string[]).includes(exactHost)
+        );
+        if (dedicated) {
+            sku = dedicated[0] as CwspSku;
+            viewSeg = String(segs[0] || "");
+        } else if ((HUB_PUBLIC_HOSTS as readonly string[]).includes(exactHost)) {
+            const first = String(segs[0] || "").toLowerCase();
+            if (!first) {
+                sku = "launcher";
+                viewSeg = "";
+            } else {
+                const firstSku = skuForHubPathSegment(first);
+                if (firstSku) {
+                    sku = firstSku;
+                    viewSeg = normalizeAppLinkViewToken(first) || ECOSYSTEM_SKUS[firstSku]?.defaultView || "";
+                } else {
+                    sku = "launcher";
+                    viewSeg = String(segs[0] || "");
+                }
+            }
+        } else {
+            return null;
+        }
+    }
+
+    let view = "";
+    if (viewSeg) {
+        const candidate = normalizeAppLinkViewToken(viewSeg);
+        if (candidate && (sku === "launcher" || isKnownAppLinkViewForSku(sku, candidate))) {
+            view = candidate;
+        }
+    }
+    if (!view) {
+        const queryView = normalizeAppLinkViewToken(params.view);
+        const calendarMode =
+            sku === "calendar" &&
+            ["day", "week", "month", "agenda"].includes(String(params.view || "").toLowerCase());
+        if (queryView && !calendarMode && isKnownAppLinkViewForSku(sku, queryView)) {
+            view = queryView;
+        }
+    }
+    if (!view) view = normalizeNavViewId(ECOSYSTEM_SKUS[sku]?.defaultView || "home");
+    return { sku, view, params, url: url.toString() };
+};
+
 /** Canonical hub/LAN path the user types (`/viewer` not `/markdown`). */
 export const SKU_PUBLIC_HUB_PATH: Record<Exclude<CwspSku, "launcher" | "crx">, string> = {
     document: "/viewer",
