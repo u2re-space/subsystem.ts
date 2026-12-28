@@ -518,18 +518,19 @@ const withFramelessEmbedQuery = (href: string): string => {
 
 /** Path or absolute URL for a sibling SKU. Hub keeps `/viewer` `/explorer` `/process`. */
 export const publicHrefForSku = (sku: Exclude<CwspSku, "launcher" | "crx">): string => {
+    // WHY: SW update can briefly mix chunk versions; an invalid/missing SKU must never
+    // crash Settings (`resolveSettingsAreaNavMode` → `isWebHubSurface` path).
+    const hosts = SKU_PUBLIC_HOSTS[sku];
+    if (!hosts) return "";
     const host = currentHostname();
     const productionMount = productionAppMountForSku(sku);
+    const path = SKU_PUBLIC_HUB_PATH[sku] || "/";
     let href = "";
     if (isProductionAppHost(host) && productionMount) href = productionMount;
-    else {
-        const hosts = SKU_PUBLIC_HOSTS[sku];
-        const path = SKU_PUBLIC_HUB_PATH[sku];
-        if (hosts.includes(host)) href = "/";
-        else if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) href = path;
-        else if (productionMount) href = `${PRODUCTION_APP_ORIGIN}${productionMount}`;
-        else href = `https://${hosts[0]}/`;
-    }
+    else if (hosts.includes(host)) href = "/";
+    else if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) href = path;
+    else if (productionMount) href = `${PRODUCTION_APP_ORIGIN}${productionMount}`;
+    else href = `https://${hosts[0]}/`;
     return withFramelessEmbedQuery(href);
 };
 
@@ -560,10 +561,12 @@ export const pwaAppUrlForSku = (sku: CwspSku): string | null => {
         if (origin && onHubOrLan) return `${origin}/`;
         return `${PRODUCTION_APP_ORIGIN}/apps/`;
     }
-    if (origin && SKU_PUBLIC_HOSTS[sku].includes(host)) return `${origin}/`;
+    const hosts = SKU_PUBLIC_HOSTS[sku];
+    if (!hosts) return null;
+    if (origin && hosts.includes(host)) return `${origin}/`;
     if (origin && onHubOrLan) return `${origin}${SKU_PUBLIC_HUB_PATH[sku]}/`;
     if (productionMount) return `${PRODUCTION_APP_ORIGIN}${productionMount}`;
-    return `https://${SKU_PUBLIC_HOSTS[sku][0]}/`;
+    return `https://${hosts[0]}/`;
 };
 
 /** Manifest URL for navigator.install() and related-app discovery. */

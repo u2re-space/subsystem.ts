@@ -5,7 +5,10 @@
  * TAG:sw-warmup,share-static-route
  *
  * SW install/activate so a new worker does not sit in "waiting to activate".
- * INVARIANT: skipWaiting + clients.claim; SKIP_WAITING is unwrapped (Uniform mail).
+ * INVARIANT: skipWaiting only; do NOT clients.claim an existing page mid-load — old chunks and
+ * new chunks share unhashed names (`boot-history-base.js`, `src10.js`), so claiming while a
+ * loaded page still dynamically imports mixes versions and crashes views. Next navigation
+ * picks up the new worker consistently. SKIP_WAITING is unwrapped (Uniform mail).
  * PERF: cold share-target POST uses the network (app + runtime) via InstallEvent.addRoutes.
  * PERF: `/assets/user-wallpaper` is served from Cache `cwsp-user-wallpaper` before the worker starts.
  * The fetch handler stays the plan when the worker is already running, or when addRoutes is missing.
@@ -120,8 +123,8 @@ export const attachSwLifecycle = (scope: SwScope = self as unknown as SwScope): 
         (event as ExtendableEvent).waitUntil?.(skip());
     });
 
-    scope.addEventListener?.("activate", (event) => {
-        (event as ExtendableEvent).waitUntil?.(Promise.resolve(scope.clients?.claim?.()).then(() => undefined));
+    scope.addEventListener?.("activate", () => {
+        /* WHY: never clients.claim() an already-loaded page (see INVARIANT above). */
     });
 
     scope.addEventListener?.("message", (event) => {
