@@ -11,7 +11,7 @@ import { bindIngressHosts } from "./ingress-host";
 import { safeCacheMatch, safeCacheOpen } from "./sw-cache";
 import { unwrapSwInteropMessage } from "../channel/UniformInterop";
 import { decodeToastMessage, showToast } from "../../boot/toast";
-import { pathForSkuHostView, sameSkuHostViewPath } from "../../boot/history-base";
+import { pathForSkuHostView, sameSkuHostViewPath, withHistoryBase } from "../../boot/history-base";
 import { dropStaleServiceWorkerRegistrations, ensureServiceWorkerRegistered } from "./sw-url";
 import { classifyIngressFile, classifyIngressFromBasename, dispatchViewTransfer, type ViewTransferHint } from "../channel/ViewTransferRouting";
 import { applyLauncherIngress, flushHeldIngressToWorkCenter, holdIngressFiles, holdIngressFilesForPolicy, installShellImageOpenListener, isAndroidLocalShareUri, peekHeldIngressFiles, refineLauncherImageIngress, skuIngressHint } from "../channel/sku-ingress";
@@ -908,7 +908,7 @@ const routeToTransferView = async (
 
     const currentPath = (globalThis?.location?.pathname || "").replace(/\/+$/, "") || "/";
     // WHY: md.u2re.space / dedicated SKU hosts live at `/`. Hard-nav to `/viewer` + SPA writing `/` is a bootloop.
-    const destPath = pathForSkuHostView(resolved.routePath);
+    const destPath = withHistoryBase(pathForSkuHostView(resolved.routePath));
     const destNorm = destPath.replace(/\/+$/, "") || "/";
     const alreadyOnDest = sameSkuHostViewPath(currentPath, destPath);
     let silentRoute = false;
@@ -2119,7 +2119,7 @@ export const setupLaunchQueueConsumer = async () => {
 
                         if (!delivered && inferCwspSkuFromLocation() === "process") {
                             const url = new URL(globalThis?.location?.href);
-                            url.pathname = pathForSkuHostView("/workcenter");
+                            url.pathname = withHistoryBase(pathForSkuHostView("/workcenter"));
                             url.search = "";
                             url.searchParams.set("shared", "1");
                             url.hash = "";

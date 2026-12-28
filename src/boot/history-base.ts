@@ -6,7 +6,12 @@
  * Reason for changes: ai.u2re.space is a dedicated process host — /workcenter /ai are aliases of `/`, not History bases.
  */
 
-import { inferCwspSkuFromLocation, isCwspNativeHost, SKU_HUB_PATHS } from "com/config/ecosystem-skus";
+import {
+    inferCwspSkuFromLocation,
+    isCwspNativeHost,
+    isCwspSku,
+    SKU_HUB_PATHS
+} from "com/config/ecosystem-skus";
 
 const KNOWN_PATH_MOUNTS = [
     "cwsp",
@@ -113,6 +118,20 @@ export function getHistoryBasePath(): string {
         const pathname = String(
             (globalThis as unknown as { location?: { pathname?: string } }).location?.pathname || "/"
         );
+        /*
+         * Production single-origin mounts: `/apps/document/...`, `/apps/process/...`.
+         * WHY: service workers have no HTML dataset/base element; their location is
+         * `/apps/document/sw.js`, yet share landing / launch-queue hard-nav must stay under
+         * `/apps/document/` instead of escaping to the shell root `/`.
+         */
+        const appsMount = pathname.match(/^\/apps(?:\/([^/?#]+))?(?:\/|$)/i);
+        if (appsMount) {
+            const app = String(appsMount[1] || "").toLowerCase();
+            if (app && app !== "shell" && app !== "launcher" && isCwspSku(app) && app !== "crx") {
+                return `/apps/${app}`;
+            }
+            return "/apps";
+        }
         const re = new RegExp(`^/(${KNOWN_PATH_MOUNTS.join("|")})(?:/|$)`, "i");
         const m = pathname.match(re);
         if (m?.[1]) return `/${m[1].toLowerCase()}`;
