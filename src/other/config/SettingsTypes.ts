@@ -566,6 +566,17 @@ export type AppSettings = {
         openApps?: "auto" | "window" | "embedded";
         openViews?: "auto" | "window" | "embedded";
     };
+    /** Per-view reader / editor preferences. */
+    views?: {
+        reader?: {
+            zoomPercent?: number;
+            wrapLongLines?: boolean;
+            /** How binary images open in CWSP-document: rendered preview or hex editor. */
+            imageDefaultMode?: "preview" | "hex";
+            /** Default text encoding for CWSP-document text editor / hex text preview. */
+            textEncoding?: "auto" | "utf-8" | "latin1" | "windows-1251";
+        };
+    };
     /**
      * Where files go on open / share / launch-queue, per surface and kind.
      * @see open-policy.ts
@@ -784,6 +795,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
     sidebar: {
         openApps: "auto",
         openViews: "auto"
+    },
+    views: {
+        reader: {
+            zoomPercent: 100,
+            wrapLongLines: false,
+            imageDefaultMode: "preview",
+            textEncoding: "auto"
+        }
     },
     openPolicy: DEFAULT_OPEN_POLICY,
     openPolicyByHost: {},

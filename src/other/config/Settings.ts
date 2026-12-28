@@ -1786,6 +1786,14 @@ export const loadSettings = async (opts?: LoadSettingsOptions): Promise<AppSetti
                 },
                 appMenu: { ...DEFAULT_SETTINGS.appMenu, ...(stored as any)?.appMenu },
                 explorer: { ...DEFAULT_SETTINGS.explorer, ...(stored as any)?.explorer },
+                views: {
+                    ...(DEFAULT_SETTINGS.views || {}),
+                    ...((stored as any)?.views || {}),
+                    reader: {
+                        ...(DEFAULT_SETTINGS.views?.reader || {}),
+                        ...((stored as any)?.views?.reader || {})
+                    }
+                },
                 openPolicyByHost: mergeOpenPolicyByHost((stored as any)?.openPolicyByHost),
                 openPolicy: resolveHostOpenPolicy({
                     openPolicy: (stored as any)?.openPolicy,
@@ -2023,6 +2031,16 @@ export const saveSettings = async (settings: AppSettings) => {
             ...(DEFAULT_SETTINGS.explorer || {}),
             ...(current.explorer || {}),
             ...(settings.explorer || {})
+        },
+        views: {
+            ...(DEFAULT_SETTINGS.views || {}),
+            ...(current.views || {}),
+            ...(settings.views || {}),
+            reader: {
+                ...(DEFAULT_SETTINGS.views?.reader || {}),
+                ...(current.views?.reader || {}),
+                ...(settings.views?.reader || {})
+            }
         },
         openPolicyByHost: (() => {
             const host = detectSettingsHost();

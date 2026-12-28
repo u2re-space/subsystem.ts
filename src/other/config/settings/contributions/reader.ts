@@ -1,5 +1,11 @@
 import { registerSettingsContribution } from "../../SettingsContributions";
-import { settingsCheckboxField, settingsNumberField, settingsPanel } from "../settings-contribution-ui";
+import {
+    settingsCheckboxField,
+    settingsHint,
+    settingsNumberField,
+    settingsPanel,
+    settingsSelectField
+} from "../settings-contribution-ui";
 
 export const registerReaderSettingsContribution = (): (() => void) =>
     registerSettingsContribution({
@@ -15,6 +21,18 @@ export const registerReaderSettingsContribution = (): (() => void) =>
                     step: "10",
                     placeholder: "100"
                 }),
-                settingsCheckboxField("Wrap long lines", "views.reader.wrapLongLines")
+                settingsCheckboxField("Wrap long lines", "views.reader.wrapLongLines"),
+                settingsHint("Default mode for opened images (SVG/XML still open as text; SVG preview stays available in Interpret)."),
+                settingsSelectField("Images open as", "views.reader.imageDefaultMode", [
+                    ["preview", "Image preview"],
+                    ["hex", "Hex editor"]
+                ]),
+                settingsHint("Default encoding for the text editor and hex text preview. Auto detects UTF-8 first, then Windows-1251 / Latin-1."),
+                settingsSelectField("Text encoding", "views.reader.textEncoding", [
+                    ["auto", "Auto (UTF-8 detection)"],
+                    ["utf-8", "UTF-8"],
+                    ["latin1", "Latin-1 / ASCII"],
+                    ["windows-1251", "Windows-1251"]
+                ])
             ])
     });
