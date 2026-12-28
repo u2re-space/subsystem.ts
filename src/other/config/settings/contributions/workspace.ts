@@ -16,6 +16,11 @@ import {
     setPwaDetachAppLinkEnabled,
     setPwaIframeEmbedEnabled
 } from "../../ecosystem-skus";
+import {
+    getSidebarOpenMode,
+    normalizeSidebarOpenMode,
+    setSidebarOpenMode
+} from "fl-ui/speed-dial/sidebar-prefs";
 import { registerSettingsContribution } from "../../SettingsContributions";
 import {
     settingsButton,
@@ -68,6 +73,15 @@ const SORT_DIR_OPTIONS: Array<[string, string]> = [
     ["asc", "Ascending"],
     ["desc", "Descending"]
 ];
+
+/* WHY: keep `window` mode implemented in sidebar-open for later, but expose only Auto/Embedded. */
+const SIDEBAR_OPEN_OPTIONS: Array<[string, string]> = [
+    ["auto", "Auto (current app/PWA behavior)"],
+    ["embedded", "Embedded (mobile & PWA)"]
+];
+
+const visibleSidebarOpenMode = (mode: unknown): "auto" | "embedded" =>
+    normalizeSidebarOpenMode(mode) === "embedded" ? "embedded" : "auto";
 
 const OPEN_TARGET_OPTIONS: Array<[string, string]> = [
     ["inline", "Inline (iframe / env window, same tab)"],
@@ -396,6 +410,12 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 settingsCheckboxField("Open PWA apps in iframe (frameless)", "grid.pwaIframe"),
                 settingsHint("Detach uses the installed app/PWA custom link (Open in app) instead of a popup window."),
                 settingsCheckboxField("Detach windows via app link (Open in app)", "grid.pwaDetachAppLink"),
+                "Sidebar",
+                settingsHint(
+                    "How left/right sidebar entries open sibling apps and views. Window opens separate windows on desktop and CRX; Embedded opens inside this shell (iframe/view, full-bleed on mobile/PWA)."
+                ),
+                settingsSelectField("Open apps in", "sidebar.openApps", SIDEBAR_OPEN_OPTIONS),
+                settingsSelectField("Open views in", "sidebar.openViews", SIDEBAR_OPEN_OPTIONS),
                 "App menu",
                 settingsHint("Installed-app icons in the App Menu. Color uses the painted icon, including mask."),
                 settingsSelectField("Sort icons by", "appMenu.sortBy", APP_MENU_SORT_OPTIONS),
@@ -420,6 +440,17 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
             const pwaDetachAppLink = grid.pwaDetachAppLink ?? isPwaDetachAppLinkEnabled();
             settings.grid = { ...(settings.grid || {}), pwaDetachAppLink };
             setFieldValue(panel, "grid.pwaDetachAppLink", pwaDetachAppLink);
+            const openApps = visibleSidebarOpenMode(
+                settings.sidebar?.openApps ?? getSidebarOpenMode("apps")
+            );
+            const openViews = visibleSidebarOpenMode(
+                settings.sidebar?.openViews ?? getSidebarOpenMode("views")
+            );
+            settings.sidebar = { ...(settings.sidebar || {}), openApps, openViews };
+            setSidebarOpenMode("apps", openApps);
+            setSidebarOpenMode("views", openViews);
+            setFieldValue(panel, "sidebar.openApps", openApps);
+            setFieldValue(panel, "sidebar.openViews", openViews);
             let liveAppMenu: { sortBy?: string; sortDir?: string } = {};
             try {
                 const raw = localStorage.getItem("cwsp-app-menu-sort");
@@ -454,6 +485,11 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
             settings.grid = { ...(settings.grid || {}), ...next };
             setPwaIframeEmbedEnabled(next.pwaIframe === true);
             setPwaDetachAppLinkEnabled(next.pwaDetachAppLink === true);
+            const openApps = visibleSidebarOpenMode(settings.sidebar?.openApps);
+            const openViews = visibleSidebarOpenMode(settings.sidebar?.openViews);
+            settings.sidebar = { ...(settings.sidebar || {}), openApps, openViews };
+            setSidebarOpenMode("apps", openApps);
+            setSidebarOpenMode("views", openViews);
             applyLiveGrid(next);
             try {
                 localStorage.setItem(

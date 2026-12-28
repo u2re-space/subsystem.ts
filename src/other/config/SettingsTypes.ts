@@ -560,6 +560,12 @@ export type AppSettings = {
         /** PWA/web shell: detach sibling windows via custom app-link protocol when available. */
         pwaDetachAppLink?: boolean;
     };
+    /** Sidebar (speed-dial rails): how apps and views open. */
+    sidebar?: {
+        /** `auto` keeps app/PWA handoff; `window` opens separate windows (desktop/CRX); `embedded` opens in-shell. */
+        openApps?: "auto" | "window" | "embedded";
+        openViews?: "auto" | "window" | "embedded";
+    };
     /**
      * Where files go on open / share / launch-queue, per surface and kind.
      * @see open-policy.ts
@@ -774,6 +780,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
         defaultAction: "open-link",
         defaultOpenLinkTarget: "inline",
         iconScale: "fill"
+    },
+    sidebar: {
+        openApps: "auto",
+        openViews: "auto"
     },
     openPolicy: DEFAULT_OPEN_POLICY,
     openPolicyByHost: {},
