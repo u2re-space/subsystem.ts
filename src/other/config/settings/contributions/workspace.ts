@@ -10,10 +10,12 @@
  * this tab mirrors it into `AppSettings.grid` and notifies the speed-dial module.
  */
 import type { AppSettings, GridShape } from "../../SettingsTypes";
+import { isPwaIframeEmbedEnabled, setPwaIframeEmbedEnabled } from "../../ecosystem-skus";
 import { registerSettingsContribution } from "../../SettingsContributions";
 import {
     settingsButton,
     settingsButtonRow,
+    settingsCheckboxField,
     settingsHint,
     settingsNumberField,
     settingsPanel,
@@ -208,6 +210,10 @@ const readLiveGrid = (): WorkspaceGrid => {
 const setFieldValue = (panel: HTMLElement, path: string, value: unknown): void => {
     const el = panel.querySelector(`[data-field="${path}"]`) as HTMLInputElement | HTMLSelectElement | null;
     if (!el || value == null) return;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") {
+        el.checked = Boolean(value);
+        return;
+    }
     el.value = String(value);
 };
 
@@ -380,6 +386,9 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 "Default actions",
                 settingsSelectField("New tile action", "grid.defaultAction", ACTION_OPTIONS),
                 settingsSelectField("Open links in", "grid.defaultOpenLinkTarget", OPEN_TARGET_OPTIONS),
+                "PWA apps",
+                settingsHint("Load sibling apps in a frameless iframe window instead of embedding the view module."),
+                settingsCheckboxField("Open PWA apps in iframe (frameless)", "grid.pwaIframe"),
                 "App menu",
                 settingsHint("Installed-app icons in the App Menu. Color uses the painted icon, including mask."),
                 settingsSelectField("Sort icons by", "appMenu.sortBy", APP_MENU_SORT_OPTIONS),
@@ -398,6 +407,9 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 "grid.defaultOpenLinkTarget",
                 live.defaultOpenLinkTarget || grid.defaultOpenLinkTarget || "inline"
             );
+            const pwaIframe = grid.pwaIframe ?? isPwaIframeEmbedEnabled();
+            settings.grid = { ...(settings.grid || {}), pwaIframe };
+            setFieldValue(panel, "grid.pwaIframe", pwaIframe);
             let liveAppMenu: { sortBy?: string; sortDir?: string } = {};
             try {
                 const raw = localStorage.getItem("cwsp-app-menu-sort");
@@ -425,9 +437,11 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 shape: normalizeShape(settings.grid?.shape, "squircle"),
                 defaultAction: normalizeAction(settings.grid?.defaultAction, "open-link"),
                 defaultOpenLinkTarget: normalizeOpenTarget(settings.grid?.defaultOpenLinkTarget, "inline"),
-                iconScale: normalizeIconScale(settings.grid?.iconScale, "fill")
+                iconScale: normalizeIconScale(settings.grid?.iconScale, "fill"),
+                pwaIframe: Boolean(settings.grid?.pwaIframe)
             };
             settings.grid = { ...(settings.grid || {}), ...next };
+            setPwaIframeEmbedEnabled(next.pwaIframe === true);
             applyLiveGrid(next);
             try {
                 localStorage.setItem(

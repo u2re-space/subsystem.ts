@@ -124,6 +124,14 @@ export const getShellFromQuery = (): ShellId | null => {
         ) {
             return normalizeShellPreference(shell as ShellId);
         }
+        if (shell === "frameless" || shell === "shell-less" || shell === "shellless") {
+            try {
+                document.documentElement.dataset.cwspFrameless = "1";
+            } catch {
+                /* non-DOM */
+            }
+            return normalizeShellPreference("minimal");
+        }
     } catch {
         // Ignore malformed URL params
     }

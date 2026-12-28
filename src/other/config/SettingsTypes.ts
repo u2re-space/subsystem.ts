@@ -555,6 +555,8 @@ export type AppSettings = {
          * `compact` | `fit` | `fill` (adaptive ~1.28) | `zoom` | `max` | `ultra` | `extreme`
          */
         iconScale?: "compact" | "fit" | "fill" | "zoom" | "max" | "ultra" | "extreme";
+        /** PWA/web shell: render sibling apps in frameless iframe windows instead of in-process views. */
+        pwaIframe?: boolean;
     };
     /**
      * Where files go on open / share / launch-queue, per surface and kind.

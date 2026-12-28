@@ -19,6 +19,10 @@ export type EcosystemSkuRecord = {
     /** Android applicationId. CRX has none. */
     androidPackage: string | null;
     scheme: string;
+    /** Friendly deep-link scheme (`cwsp-doc://`); Android intent filter alias. */
+    friendlyScheme: string;
+    /** Browser PWA protocol_handlers scheme (`web+` + lowercase letters). */
+    protocolScheme: string;
     phosphorIcon: string;
     defaultView: string;
     shell: "environment" | "minimal";
@@ -32,6 +36,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "launcher",
         androidPackage: "space.u2re.cw",
         scheme: "space.u2re.cw",
+        friendlyScheme: "cwsp",
+        protocolScheme: "web+cwsp",
         phosphorIcon: "cross",
         defaultView: "home",
         shell: "environment",
@@ -42,6 +48,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "transfer",
         androidPackage: "space.u2re.cwsp",
         scheme: "space.u2re.cwsp",
+        friendlyScheme: "cwsp-trans",
+        protocolScheme: "web+cwsptrans",
         phosphorIcon: "drone",
         defaultView: "network",
         shell: "minimal",
@@ -52,6 +60,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "explorer",
         androidPackage: "space.u2re.explorer",
         scheme: "space.u2re.explorer",
+        friendlyScheme: "cwsp-exp",
+        protocolScheme: "web+cwspexp",
         phosphorIcon: "folder",
         defaultView: "explorer",
         shell: "minimal",
@@ -62,6 +72,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "document",
         androidPackage: "space.u2re.document",
         scheme: "space.u2re.document",
+        friendlyScheme: "cwsp-doc",
+        protocolScheme: "web+cwspdoc",
         phosphorIcon: "books",
         defaultView: "viewer",
         shell: "minimal",
@@ -72,6 +84,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "process",
         androidPackage: "space.u2re.process",
         scheme: "space.u2re.process",
+        friendlyScheme: "cwsp-proc",
+        protocolScheme: "web+cwspproc",
         phosphorIcon: "magic-wand",
         defaultView: "workcenter",
         shell: "minimal",
@@ -82,6 +96,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "calendar",
         androidPackage: "space.u2re.calendar",
         scheme: "space.u2re.calendar",
+        friendlyScheme: "cwsp-cal",
+        protocolScheme: "web+cwspcal",
         phosphorIcon: "calendar-dots",
         defaultView: "calendar",
         shell: "minimal",
@@ -92,6 +108,8 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
         sku: "crx",
         androidPackage: null,
         scheme: "chrome-extension",
+        friendlyScheme: "",
+        protocolScheme: "",
         phosphorIcon: "cross",
         defaultView: "home",
         shell: "environment",
@@ -101,6 +119,81 @@ export const ECOSYSTEM_SKUS: Record<CwspSku, EcosystemSkuRecord> = {
 };
 
 const SKU_SET = new Set<string>(Object.keys(ECOSYSTEM_SKUS));
+
+export type AppSchemeKind = "friendly" | "protocol";
+
+const normalizeSchemeToken = (raw: unknown): string =>
+    String(raw || "")
+        .trim()
+        .toLowerCase()
+        .replace(/:$/, "")
+        .replace(/:\/\/.*$/, "");
+
+export const normalizeAppSchemeToken = normalizeSchemeToken;
+const schemeKindForSku = (sku: CwspSku, kind: AppSchemeKind): string => {
+    const rec = ECOSYSTEM_SKUS[sku];
+    if (!rec) return "";
+    return kind === "protocol" ? rec.protocolScheme : rec.friendlyScheme;
+};
+
+export const appLinkSchemeForSku = (sku: CwspSku): string => schemeKindForSku(sku, "friendly");
+export const protocolSchemeForSku = (sku: CwspSku): string => schemeKindForSku(sku, "protocol");
+
+export const skuForAppLinkScheme = (scheme: string): CwspSku | "" => {
+    const token = normalizeSchemeToken(scheme);
+    if (!token) return "";
+    for (const sku of Object.keys(ECOSYSTEM_SKUS) as CwspSku[]) {
+        const rec = ECOSYSTEM_SKUS[sku];
+        if (token === normalizeSchemeToken(rec.friendlyScheme) || token === normalizeSchemeToken(rec.scheme)) {
+            return sku;
+        }
+    }
+    return "";
+};
+
+export const skuForProtocolScheme = (scheme: string): CwspSku | "" => {
+    const token = normalizeSchemeToken(scheme);
+    if (!token) return "";
+    for (const sku of Object.keys(ECOSYSTEM_SKUS) as CwspSku[]) {
+        const rec = ECOSYSTEM_SKUS[sku];
+        if (token === normalizeSchemeToken(rec.protocolScheme)) return sku;
+    }
+    return "";
+};
+
+export const skuForAnyAppScheme = (scheme: string): CwspSku | "" =>
+    skuForProtocolScheme(scheme) || skuForAppLinkScheme(scheme);
+
+/** Build a `cwsp-*://open?...` / `web+cwsp*://open?...` deep link for a SKU. */
+export const buildSkuSchemeUrl = (
+    sku: CwspSku,
+    params: Record<string, unknown> = {},
+    kind: AppSchemeKind = "friendly"
+): string => {
+    const scheme = schemeKindForSku(sku, kind);
+    if (!scheme) return "";
+    const sp = new URLSearchParams();
+    for (const [key, raw] of Object.entries(params)) {
+        if (raw === undefined || raw === null) continue;
+        const value = String(raw);
+        if (!value.trim()) continue;
+        if (key === "content" && value.length > 1800) continue;
+        sp.set(key, value);
+    }
+    const query = sp.toString();
+    return `${scheme}://open${query ? `?${query}` : ""}`;
+};
+
+/** Deep link for a view token (e.g. viewer → cwsp-doc://). Null when not a sibling SKU view. */
+export const buildSchemeUrlForView = (
+    view: string,
+    params: Record<string, unknown> = {},
+    kind: AppSchemeKind = "friendly"
+): string | null => {
+    const sku = siblingSkuForView(view);
+    if (!sku) return null;
+    return buildSkuSchemeUrl(sku, params, kind) || null;
+};
 
 /** Views that leave the launcher APK and open a sibling SKU. */
 export const VIEW_TO_SIBLING_SKU: Record<string, Exclude<CwspSku, "launcher" | "crx">> = {
@@ -134,6 +227,7 @@ export const applyCwspSku = (sku: CwspSku): void => {
         if (rec.defaultView && !document.documentElement.dataset.cwspDefaultView) {
             document.documentElement.dataset.cwspDefaultView = rec.defaultView;
         }
+        if (sku && sku !== "crx") consumeCwspProtocolLaunch(sku);
     } catch {
         /* non-DOM tests */
     }
@@ -347,17 +441,96 @@ export const SKU_PUBLIC_HUB_PATH: Record<Exclude<CwspSku, "launcher" | "crx">, s
     transfer: "/cwsp"
 };
 
+/** PWA shell setting: open sibling apps in a frameless iframe instead of in-process views. */
+export const PWA_IFRAME_EMBED_KEY = "cwsp:pwa-iframe-embed";
+
+export const isPwaIframeEmbedEnabled = (): boolean => {
+    try {
+        const raw = String(globalThis.localStorage?.getItem?.(PWA_IFRAME_EMBED_KEY) || "")
+            .trim()
+            .toLowerCase();
+        return raw === "1" || raw === "true" || raw === "yes";
+    } catch {
+        return false;
+    }
+};
+
+export const setPwaIframeEmbedEnabled = (enabled: boolean): void => {
+    try {
+        globalThis.localStorage?.setItem?.(PWA_IFRAME_EMBED_KEY, enabled ? "1" : "0");
+    } catch {
+        /* private mode */
+    }
+};
+
+/** True when the current document requests the chromeless iframe host shell. */
+export const isFramelessShellRequest = (): boolean => {
+    try {
+        const sp = new URLSearchParams(globalThis.location?.search || "");
+        const shell = String(sp.get("shell") || "").trim().toLowerCase();
+        const flag = String(sp.get("frameless") || "").trim().toLowerCase();
+        const requested =
+            shell === "frameless" ||
+            shell === "shell-less" ||
+            shell === "shellless" ||
+            flag === "1" ||
+            flag === "true";
+        if (requested) {
+            try {
+                const root = (globalThis as { document?: Document }).document?.documentElement;
+                if (root) root.dataset.cwspFrameless = "1";
+            } catch {
+                /* non-DOM */
+            }
+        }
+        return requested;
+    } catch {
+        return false;
+    }
+};
+
+/** True inside a frameless iframe embedded by the PWA shell. */
+export const isFramelessEmbedContext = (): boolean => {
+    try {
+        const w = globalThis as { window?: Window };
+        if (!w.window || w.window.self === w.window.top) return false;
+        const root = (globalThis as { document?: Document }).document?.documentElement;
+        if (root?.dataset?.cwspFrameless === "1") return true;
+        return isFramelessShellRequest();
+    } catch {
+        return false;
+    }
+};
+
+const withFramelessEmbedQuery = (href: string): string => {
+    if (!href || !isFramelessEmbedContext()) return href;
+    try {
+        const base = globalThis.location?.href || "https://localhost/";
+        const url = new URL(href, base);
+        url.searchParams.set("shell", "frameless");
+        return /^[a-z][a-z0-9+.-]*:/i.test(href)
+            ? url.href
+            : `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+        return href;
+    }
+};
+
 /** Path or absolute URL for a sibling SKU. Hub keeps `/viewer` `/explorer` `/process`. */
 export const publicHrefForSku = (sku: Exclude<CwspSku, "launcher" | "crx">): string => {
     const host = currentHostname();
     const productionMount = productionAppMountForSku(sku);
-    if (isProductionAppHost(host) && productionMount) return productionMount;
-    const hosts = SKU_PUBLIC_HOSTS[sku];
-    const path = SKU_PUBLIC_HUB_PATH[sku];
-    if (hosts.includes(host)) return "/";
-    if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) return path;
-    if (productionMount) return `${PRODUCTION_APP_ORIGIN}${productionMount}`;
-    return `https://${hosts[0]}/`;
+    let href = "";
+    if (isProductionAppHost(host) && productionMount) href = productionMount;
+    else {
+        const hosts = SKU_PUBLIC_HOSTS[sku];
+        const path = SKU_PUBLIC_HUB_PATH[sku];
+        if (hosts.includes(host)) href = "/";
+        else if (isHubPublicHost(host) || isLanOrLoopbackHost(host)) href = path;
+        else if (productionMount) href = `${PRODUCTION_APP_ORIGIN}${productionMount}`;
+        else href = `https://${hosts[0]}/`;
+    }
+    return withFramelessEmbedQuery(href);
 };
 
 export const publicHrefForView = (view: string): string | null => {
@@ -478,6 +651,86 @@ export const takeSkuHandoff = (...accept: string[]): CwspSkuHandoff | null => {
         }
         globalThis.sessionStorage?.removeItem?.(CWSP_SKU_HANDOFF_KEY);
         globalThis.localStorage?.removeItem?.(CWSP_SKU_HANDOFF_KEY);
+        return parsed;
+    } catch {
+        return null;
+    }
+};
+
+export type CwspProtocolLaunch = {
+    sku: CwspSku;
+    dest: string;
+    params: Record<string, string>;
+};
+
+const parseProtocolLaunchRaw = (raw: string): CwspProtocolLaunch | null => {
+    let value = String(raw || "").trim();
+    if (!value) return null;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+        try {
+            value = decodeURIComponent(value);
+        } catch {
+            /* keep raw */
+        }
+    }
+    try {
+        const url = new URL(value);
+        const sku = skuForAnyAppScheme(url.protocol);
+        if (!sku) return null;
+        const params: Record<string, string> = {};
+        url.searchParams.forEach((v, k) => {
+            if (v != null && String(v).trim()) params[k] = String(v);
+        });
+        const dest = normalizeNavViewId(
+            String(params.view || params.dest || ECOSYSTEM_SKUS[sku]?.defaultView || "")
+        );
+        const src = String(params.src || params.path || params.url || params.source || "").trim();
+        const filename = String(params.filename || params.name || params.title || "").trim();
+        const content = String(params.content || "");
+        if (dest || src || filename || content) {
+            stashSkuHandoff({ dest: dest || undefined, src: src || undefined, filename: filename || undefined, content: content || undefined });
+        }
+        return { sku, dest, params };
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * Consume `?protocol=<web+cwsp*://…>` or `?open=<cwsp*://…>` query written by PWA
+ * protocol_handlers, stash the payload for the SKU view, and clean the URL.
+ */
+export const consumeCwspProtocolLaunch = (acceptSku?: CwspSku): CwspProtocolLaunch | null => {
+    try {
+        if (typeof globalThis.location === "undefined") return null;
+        const sp = new URLSearchParams(globalThis.location.search || "");
+        const raw = sp.get("protocol") || sp.get("open") || "";
+        if (!raw) return null;
+        sp.delete("protocol");
+        sp.delete("open");
+        const search = sp.toString();
+        const next = `${globalThis.location.pathname || "/"}${search ? `?${search}` : ""}${globalThis.location.hash || ""}`;
+        try {
+            globalThis.history?.replaceState?.(globalThis.history.state ?? null, "", next);
+        } catch {
+            /* ignore */
+        }
+        const parsed = parseProtocolLaunchRaw(raw);
+        if (!parsed) return null;
+        if (acceptSku && acceptSku !== "crx" && parsed.sku !== acceptSku) {
+            /* Wrong app was registered for the scheme: hand off to the matching sibling. */
+            if (parsed.sku !== "launcher") {
+                const href = publicHrefForSku(parsed.sku as Exclude<CwspSku, "launcher" | "crx">);
+                if (href) {
+                    try {
+                        globalThis.location.replace(href);
+                    } catch {
+                        /* ignore */
+                    }
+                }
+            }
+            return null;
+        }
         return parsed;
     } catch {
         return null;

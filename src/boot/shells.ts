@@ -308,7 +308,10 @@ export abstract class ShellBase implements Shell {
             const params = new URLSearchParams(raw);
             const qs = (params.get("shell") || "").trim().toLowerCase();
             if (!qs) return;
-            if (qs === String(this.id)) return;
+            const framelessAlias =
+                this.id === "minimal" &&
+                (qs === "frameless" || qs === "shell-less" || qs === "shellless");
+            if (qs === String(this.id) || framelessAlias) return;
             params.set("shell", this.id);
             const search = params.toString();
             const next = globalThis.location.pathname + (search ? `?${search}` : "");
@@ -479,7 +482,13 @@ export abstract class ShellBase implements Shell {
             ensureHistoryBaseDataset();
             const searchParams = new URLSearchParams(mergedParams);
             // Always stamp the mounted shell — stale `shell=` from another harness must not linger.
-            searchParams.set("shell", this.id);
+            const framelessHost =
+                String(
+                    (globalThis as { document?: Document }).document?.documentElement?.dataset
+                        ?.cwspFrameless || ""
+                ) === "1";
+            searchParams.set("shell", framelessHost ? "frameless" : this.id);
+            if (framelessHost) searchParams.set("frameless", "1");
             // WHY: hub settings areas live in the path (`/settings/explorer`), not `?section=`.
             searchParams.delete("section");
             const isPathRoutedShell =
