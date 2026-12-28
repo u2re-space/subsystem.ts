@@ -216,6 +216,24 @@ export async function getInstalledRelatedApps(): Promise<InstalledRelatedAppRow[
     }
 }
 
+/** True when a related installed PWA matches the SKU app URL. */
+export const isPwaInstalledForSku = async (sku: CwspSku): Promise<boolean> => {
+    const appUrl = pwaAppUrlForSku(sku);
+    if (!appUrl) return false;
+    let targetPath = "";
+    try {
+        targetPath = new URL(appUrl, globalThis.location?.href || undefined).pathname;
+    } catch {
+        targetPath = appUrl;
+    }
+    const rows = await getInstalledRelatedApps();
+    return rows.some(
+        (row) =>
+            String(row?.platform || "").toLowerCase() === "webapp" &&
+            (String(row?.url || "").includes(targetPath) || String(row?.id || "").includes(targetPath))
+    );
+};
+
 export type PwaUpdateStatus = {
     ok: boolean;
     updateAvailable: boolean;

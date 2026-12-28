@@ -557,6 +557,8 @@ export type AppSettings = {
         iconScale?: "compact" | "fit" | "fill" | "zoom" | "max" | "ultra" | "extreme";
         /** PWA/web shell: render sibling apps in frameless iframe windows instead of in-process views. */
         pwaIframe?: boolean;
+        /** PWA/web shell: detach sibling windows via custom app-link protocol when available. */
+        pwaDetachAppLink?: boolean;
     };
     /**
      * Where files go on open / share / launch-queue, per surface and kind.

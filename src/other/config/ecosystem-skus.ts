@@ -463,6 +463,97 @@ export const setPwaIframeEmbedEnabled = (enabled: boolean): void => {
     }
 };
 
+/** PWA shell setting: detach sibling windows via their app-link protocol when available. */
+export const PWA_DETACH_APP_LINK_KEY = "cwsp:pwa-detach-app-link";
+
+export const isPwaDetachAppLinkEnabled = (): boolean => {
+    try {
+        const raw = String(globalThis.localStorage?.getItem?.(PWA_DETACH_APP_LINK_KEY) || "")
+            .trim()
+            .toLowerCase();
+        return raw === "1" || raw === "true" || raw === "yes";
+    } catch {
+        return false;
+    }
+};
+
+export const setPwaDetachAppLinkEnabled = (enabled: boolean): void => {
+    try {
+        globalThis.localStorage?.setItem?.(PWA_DETACH_APP_LINK_KEY, enabled ? "1" : "0");
+    } catch {
+        /* private mode */
+    }
+};
+
+export const isAndroidBrowserSurface = (): boolean => {
+    try {
+        return /android/i.test(String(globalThis.navigator?.userAgent || ""));
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Trigger an external/custom scheme from a real user gesture via a real anchor element.
+ * WHY: window.open(customScheme) is blocked/treated as a tab in Chromium; DOM anchor click
+ * reaches OS protocol handlers. Fallback is cancelled on blur/visibilitychange when the
+ * handler actually launches (e.g. Android APK comes to foreground).
+ */
+export const clickCustomSchemeLink = (
+    schemeUrl: string,
+    opts?: { fallbackHref?: string; fallbackDelayMs?: number }
+): boolean => {
+    const url = String(schemeUrl || "").trim();
+    if (!url) return false;
+    try {
+        if (typeof document === "undefined") return false;
+        const fallbackHref = String(opts?.fallbackHref || "").trim();
+        const fallbackDelayMs = Math.max(0, Number(opts?.fallbackDelayMs || 0) || 0);
+        const a = document.createElement("a");
+        a.href = url;
+        a.rel = "noopener";
+        a.style.display = "none";
+        document.body.append(a);
+        let timer = 0;
+        let done = false;
+        const cleanup = (): void => {
+            if (done) return;
+            done = true;
+            if (timer) clearTimeout(timer);
+            try {
+                a.remove();
+            } catch {
+                /* ignore */
+            }
+            document.removeEventListener("visibilitychange", onHide);
+            window.removeEventListener("blur", onHide);
+        };
+        const onHide = (): void => {
+            if (document.hidden || document.visibilityState === "hidden") cleanup();
+        };
+        document.addEventListener("visibilitychange", onHide);
+        window.addEventListener("blur", onHide);
+        if (fallbackHref && fallbackDelayMs > 0) {
+            timer = window.setTimeout(() => {
+                if (done) return;
+                cleanup();
+                if (!document.hidden) {
+                    try {
+                        window.location.assign(fallbackHref);
+                    } catch {
+                        /* ignore */
+                    }
+                }
+            }, fallbackDelayMs);
+        }
+        a.click();
+        if (!fallbackHref || fallbackDelayMs <= 0) a.remove();
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 /** True when the current document requests the chromeless iframe host shell. */
 export const isFramelessShellRequest = (): boolean => {
     try {
@@ -687,9 +778,32 @@ const parseProtocolLaunchRaw = (raw: string): CwspProtocolLaunch | null => {
         const dest = normalizeNavViewId(
             String(params.view || params.dest || ECOSYSTEM_SKUS[sku]?.defaultView || "")
         );
-        const src = String(params.src || params.path || params.url || params.source || "").trim();
-        const filename = String(params.filename || params.name || params.title || "").trim();
-        const content = String(params.content || "");
+        let src = String(params.src || params.path || params.url || params.source || "").trim();
+        let filename = String(params.filename || params.name || params.title || "").trim();
+        let content = String(params.content || "");
+        const detachKey = String(params.detachKey || "").trim();
+        if (detachKey) {
+            try {
+                const payloadRaw =
+                    globalThis.localStorage?.getItem?.(detachKey) ||
+                    globalThis.sessionStorage?.getItem?.(detachKey) ||
+                    "";
+                if (payloadRaw) {
+                    const payload = JSON.parse(payloadRaw) as {
+                        content?: string;
+                        filename?: string;
+                        source?: string;
+                    };
+                    if (!content && payload?.content) content = String(payload.content);
+                    if (!filename && payload?.filename) filename = String(payload.filename);
+                    if (!src && payload?.source) src = String(payload.source);
+                }
+                globalThis.localStorage?.removeItem?.(detachKey);
+                globalThis.sessionStorage?.removeItem?.(detachKey);
+            } catch {
+                /* ignore storage quota / invalid payload */
+            }
+        }
         if (dest || src || filename || content) {
             stashSkuHandoff({ dest: dest || undefined, src: src || undefined, filename: filename || undefined, content: content || undefined });
         }

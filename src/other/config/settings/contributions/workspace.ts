@@ -10,7 +10,12 @@
  * this tab mirrors it into `AppSettings.grid` and notifies the speed-dial module.
  */
 import type { AppSettings, GridShape } from "../../SettingsTypes";
-import { isPwaIframeEmbedEnabled, setPwaIframeEmbedEnabled } from "../../ecosystem-skus";
+import {
+    isPwaDetachAppLinkEnabled,
+    isPwaIframeEmbedEnabled,
+    setPwaDetachAppLinkEnabled,
+    setPwaIframeEmbedEnabled
+} from "../../ecosystem-skus";
 import { registerSettingsContribution } from "../../SettingsContributions";
 import {
     settingsButton,
@@ -389,6 +394,8 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 "PWA apps",
                 settingsHint("Load sibling apps in a frameless iframe window instead of embedding the view module."),
                 settingsCheckboxField("Open PWA apps in iframe (frameless)", "grid.pwaIframe"),
+                settingsHint("Detach uses the installed app/PWA custom link (Open in app) instead of a popup window."),
+                settingsCheckboxField("Detach windows via app link (Open in app)", "grid.pwaDetachAppLink"),
                 "App menu",
                 settingsHint("Installed-app icons in the App Menu. Color uses the painted icon, including mask."),
                 settingsSelectField("Sort icons by", "appMenu.sortBy", APP_MENU_SORT_OPTIONS),
@@ -410,6 +417,9 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
             const pwaIframe = grid.pwaIframe ?? isPwaIframeEmbedEnabled();
             settings.grid = { ...(settings.grid || {}), pwaIframe };
             setFieldValue(panel, "grid.pwaIframe", pwaIframe);
+            const pwaDetachAppLink = grid.pwaDetachAppLink ?? isPwaDetachAppLinkEnabled();
+            settings.grid = { ...(settings.grid || {}), pwaDetachAppLink };
+            setFieldValue(panel, "grid.pwaDetachAppLink", pwaDetachAppLink);
             let liveAppMenu: { sortBy?: string; sortDir?: string } = {};
             try {
                 const raw = localStorage.getItem("cwsp-app-menu-sort");
@@ -438,10 +448,12 @@ export const registerWorkspaceSettingsContribution = (): (() => void) =>
                 defaultAction: normalizeAction(settings.grid?.defaultAction, "open-link"),
                 defaultOpenLinkTarget: normalizeOpenTarget(settings.grid?.defaultOpenLinkTarget, "inline"),
                 iconScale: normalizeIconScale(settings.grid?.iconScale, "fill"),
-                pwaIframe: Boolean(settings.grid?.pwaIframe)
+                pwaIframe: Boolean(settings.grid?.pwaIframe),
+                pwaDetachAppLink: Boolean(settings.grid?.pwaDetachAppLink)
             };
             settings.grid = { ...(settings.grid || {}), ...next };
             setPwaIframeEmbedEnabled(next.pwaIframe === true);
+            setPwaDetachAppLinkEnabled(next.pwaDetachAppLink === true);
             applyLiveGrid(next);
             try {
                 localStorage.setItem(
