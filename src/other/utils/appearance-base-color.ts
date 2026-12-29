@@ -167,7 +167,6 @@ const seedHosts = (): HTMLElement[] => {
 
 const SEED_PROPS = [
     "--color-primary",
-    "--base-color",
     "--wf-md-primary",
     "--wf-md-seed",
     "--primary",
@@ -201,7 +200,6 @@ export const applyBaseColorSeed = (
     if (!isValidColor(tertiary)) return;
     
     registerColorProperty("--color-primary", seed);
-    registerColorProperty("--base-color", seed);
     registerColorProperty("--color-secondary", secondary);
     registerColorProperty("--color-tertiary", tertiary);
     registerColorProperty("--secondary", secondary);
@@ -209,6 +207,8 @@ export const applyBaseColorSeed = (
     
     for (const host of seedHosts()) {
         for (const prop of SEED_PROPS) host.style.setProperty(prop, seed);
+        /* WHY: --base-color is derived in CSS from --base-color-light/dark per theme. */
+        host.style.removeProperty("--base-color");
         host.style.setProperty("--color-secondary", secondary);
         host.style.setProperty("--color-tertiary", tertiary);
         host.style.setProperty("--secondary", secondary);
@@ -217,7 +217,6 @@ export const applyBaseColorSeed = (
 
     const globalQuery = Q("body, html, .wf-demo-root, ui-window, .view-explorer, [data-view='explorer'], .view-viewer, [data-view='viewer'], .view-settings, [data-view='settings'], .cw-network-view, .cw-network-view-host");
     globalQuery.style.setProperty("--color-primary", seed);
-    globalQuery.style.setProperty("--base-color", seed);
     globalQuery.style.setProperty("--color-secondary", secondary);
     globalQuery.style.setProperty("--color-tertiary", tertiary);
     globalQuery.style.setProperty("--secondary", secondary);
