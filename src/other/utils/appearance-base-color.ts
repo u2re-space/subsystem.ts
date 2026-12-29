@@ -6,6 +6,10 @@
  */
 
 import { Q } from "@fest-lib/lure";
+import {
+    clampWallpaperSeedColor,
+    resolveWallpaperSeedTheme
+} from "@fest-lib/image";
 
 /**
  * Resolve `--color-primary` / `--base-color` for veela.
@@ -188,10 +192,23 @@ export const applyBaseColorSeed = (
     extras?: { secondary?: string; tertiary?: string }
 ): void => {
     if (typeof document === "undefined") return;
-    const seed = normalizeHexColor(hex) || FALLBACK_BASE_COLOR;
-    const secondary = normalizeHexColor(extras?.secondary) || `color-mix(in oklab, ${seed} 72%, gray)`;
-    const tertiary = normalizeHexColor(extras?.tertiary) || `color-mix(in oklab, ${seed} 55%, gray)`;
     const concrete = source === "user" ? "custom" : source === "system" ? "material-you" : source;
+    const wallpaperDerived =
+        concrete === "wallpaper" || concrete === "speed-dial" || concrete === "system-wallpaper";
+    const rawSeed = normalizeHexColor(hex) || FALLBACK_BASE_COLOR;
+    const seed = wallpaperDerived
+        ? clampWallpaperSeedColor(rawSeed, resolveWallpaperSeedTheme())
+        : rawSeed;
+    const rawSecondary = normalizeHexColor(extras?.secondary);
+    const rawTertiary = normalizeHexColor(extras?.tertiary);
+    const secondary =
+        (wallpaperDerived && rawSecondary
+            ? clampWallpaperSeedColor(rawSecondary, resolveWallpaperSeedTheme())
+            : rawSecondary) || `color-mix(in oklab, ${seed} 72%, gray)`;
+    const tertiary =
+        (wallpaperDerived && rawTertiary
+            ? clampWallpaperSeedColor(rawTertiary, resolveWallpaperSeedTheme())
+            : rawTertiary) || `color-mix(in oklab, ${seed} 55%, gray)`;
     document.documentElement.dataset.baseSource = String(concrete);
     document.documentElement.dataset.colorSource = String(concrete);
     
