@@ -575,6 +575,8 @@ export type AppSettings = {
             imageDefaultMode?: "preview" | "hex";
             /** Default text encoding for CWSP-document text editor / hex text preview. */
             textEncoding?: "auto" | "utf-8" | "latin1" | "windows-1251";
+            /** HTML inputmode for CWSP-document raw text editor. Empty = device default. */
+            inputMode?: "" | "none" | "text" | "decimal" | "numeric" | "tel" | "search" | "email" | "url";
         };
     };
     /**
@@ -801,7 +803,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
             zoomPercent: 100,
             wrapLongLines: false,
             imageDefaultMode: "preview",
-            textEncoding: "auto"
+            textEncoding: "auto",
+            inputMode: ""
         }
     },
     openPolicy: DEFAULT_OPEN_POLICY,

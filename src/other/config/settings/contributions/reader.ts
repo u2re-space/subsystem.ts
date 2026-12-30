@@ -33,6 +33,18 @@ export const registerReaderSettingsContribution = (): (() => void) =>
                     ["utf-8", "UTF-8"],
                     ["latin1", "Latin-1 / ASCII"],
                     ["windows-1251", "Windows-1251"]
+                ]),
+                settingsHint("Keyboard layout hint (inputmode) for the CWSP-document text editor. You can also switch it from the editor's bottom bar."),
+                settingsSelectField("Text editor input mode", "views.reader.inputMode", [
+                    ["", "Auto (device default)"],
+                    ["none", "None"],
+                    ["text", "Text"],
+                    ["decimal", "Decimal"],
+                    ["numeric", "Numeric"],
+                    ["tel", "Telephone"],
+                    ["search", "Search"],
+                    ["email", "Email"],
+                    ["url", "URL"]
                 ])
             ])
     });

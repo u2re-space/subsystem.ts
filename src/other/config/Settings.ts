@@ -2135,6 +2135,11 @@ export const saveSettings = async (settings: AppSettings) => {
     }
     updateWebDavSettings(merged)?.catch?.(console.warn.bind(console));
     rememberProcessIngressSettings(merged);
+    try {
+        globalThis.dispatchEvent(new CustomEvent("cwsp-settings-saved", { detail: { settings: merged } }));
+    } catch {
+        /* non-browser / test runtime */
+    }
     return merged;
 };
 
