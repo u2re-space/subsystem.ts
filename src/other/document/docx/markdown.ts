@@ -45,44 +45,71 @@ export function repairLatexMatrixRowBreaks(input: string): string {
 }
 
 function repairLatexInMathDelimiters(markdown: string): string {
-    return (markdown || "").replace(MATH_DELIMITER_PATTERN, (segment) => repairLatexMatrixRowBreaks(segment));
+    const all = new RegExp(MATH_DELIMITER_PATTERN.source, "g");
+    return (markdown || "").replace(all, (segment) => repairLatexMatrixRowBreaks(segment));
 }
 
-function replaceKatexNodeWithMathMl(domDoc: globalThis.Document, node: Element, isDisplay: boolean): void {
-    const mathMlContainer = node.querySelector(".katex-mathml");
-    const mathEl = mathMlContainer?.querySelector("math") || node.querySelector("math");
-    if (!mathEl) return;
+type MathReplacement = { html: string; display: boolean };
 
+let pendingMathReplacements: Map<string, MathReplacement> | null = null;
+let mathTokenSeq = 0;
+
+/**
+ * Render one math delimiter segment to MathML behind an opaque placeholder token.
+ * WHY: marked `breaks: true` rewrites newlines/backslashes inside inline HTML (e.g. TeX
+ * `\\` row separators inside `<annotation>`), corrupting matrix source and breaking out of
+ * MathML foreign content. Placeholders keep MathML HTML completely out of marked.
+ */
+function renderMathSegmentPlaceholder(
+    segment: string,
+    token: string,
+    replacements: Map<string, MathReplacement>
+): string | null {
+    const host = document.createElement("div");
+    host.textContent = segment;
+    renderMathInElement(host, {
+        throwOnError: false,
+        nonStandard: true,
+        output: "mathml",
+        strict: false,
+        delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "\\[", right: "\\]", display: true },
+            { left: "$", right: "$", display: false },
+            { left: "\\(", right: "\\)", display: false },
+        ],
+    });
+    const mathEl = host.querySelector("math");
+    if (!mathEl) return null;
+    const display =
+        (mathEl.getAttribute("display") || "").toLowerCase() === "block" ||
+        Boolean(host.querySelector(".katex-display"));
     const pureMath = mathEl.cloneNode(true) as Element;
-    if (!isDisplay) {
-        node.replaceWith(pureMath);
-        return;
-    }
-
-    const wrapper = domDoc.createElement("div");
-    wrapper.className = "math-display";
-    wrapper.append(pureMath);
-    node.replaceWith(wrapper);
+    if (display && !pureMath.getAttribute("display")) pureMath.setAttribute("display", "block");
+    const html = display
+        ? `<div class="math-display">${pureMath.outerHTML}</div>`
+        : pureMath.outerHTML;
+    replacements.set(token, { html, display });
+    return token;
 }
 
-function normalizeKatexToPureMathMlHtml(inputHtml: string): string {
-    const parser = new DOMParser();
-    const domDoc = parser.parseFromString(`<div id="katex-root">${inputHtml || ""}</div>`, "text/html");
-    const root = domDoc.getElementById("katex-root");
-    if (!root) return inputHtml || "";
-
-    // Process display equations first.
-    for (const node of Array.from(root.querySelectorAll(".katex-display"))) {
-        replaceKatexNodeWithMathMl(domDoc, node, true);
+function restoreMathPlaceholders(
+    html: string,
+    replacements: Map<string, MathReplacement> | null
+): string {
+    if (!replacements?.size) return html;
+    let out = String(html ?? "");
+    for (const [token, entry] of replacements) {
+        if (entry.display) {
+            const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const wrapped = new RegExp(`<p>\\s*${escaped}\\s*</p>`, "g");
+            if (wrapped.test(out)) out = out.replace(wrapped, entry.html);
+            else out = out.replaceAll(token, entry.html);
+        } else {
+            out = out.replaceAll(token, entry.html);
+        }
     }
-
-    // Inline equations: only standalone .katex, not ones nested under display wrappers.
-    for (const node of Array.from(root.querySelectorAll("span.katex"))) {
-        if (node.closest(".katex-display")) continue;
-        replaceKatexNodeWithMathMl(domDoc, node, false);
-    }
-
-    return root.innerHTML;
+    return out;
 }
 
 function ensureMarkedConfigured(): void {
@@ -105,24 +132,17 @@ function ensureMarkedConfigured(): void {
                     }
 
                     const { masked, restore } = maskCodeSegments(markdown);
-                    const katexNode = document.createElement("div");
                     const repairedMathMarkdown = repairLatexInMathDelimiters(masked);
-                    katexNode.textContent = repairedMathMarkdown;
-                    renderMathInElement(katexNode, {
-                        throwOnError: false,
-                        nonStandard: true,
-                        output: "mathml",
-                        strict: false,
-                        delimiters: [
-                            { left: "$$", right: "$$", display: true },
-                            { left: "\\[", right: "\\]", display: true },
-                            { left: "$", right: "$", display: false },
-                            { left: "\\(", right: "\\)", display: false },
-                        ],
+                    const replacements = new Map<string, MathReplacement>();
+                    const tokenPrefix = `CWMATH${++mathTokenSeq}TOKEN`;
+                    let tokenIndex = 0;
+                    const tokenPattern = new RegExp(MATH_DELIMITER_PATTERN.source, "g");
+                    const processed = repairedMathMarkdown.replace(tokenPattern, (match) => {
+                        const token = `${tokenPrefix}${tokenIndex++}END`;
+                        return renderMathSegmentPlaceholder(match, token, replacements) ?? match;
                     });
-
-                    const normalized = normalizeKatexToPureMathMlHtml(katexNode.innerHTML);
-                    return restore(normalized);
+                    pendingMathReplacements = replacements.size ? replacements : null;
+                    return restore(processed);
                 },
             },
         }
@@ -131,7 +151,11 @@ function ensureMarkedConfigured(): void {
 
 export async function markdownToHtml(markdown: string): Promise<string> {
     ensureMarkedConfigured();
-    return marked.parse(markdown ?? "", { gfm: true, breaks: true });
+    pendingMathReplacements = null;
+    const html = (await marked.parse(markdown ?? "", { gfm: true, breaks: true })) as string;
+    const replacements = pendingMathReplacements;
+    pendingMathReplacements = null;
+    return restoreMathPlaceholders(html, replacements);
 }
 
 export function htmlToBody(html: string): HTMLElement {

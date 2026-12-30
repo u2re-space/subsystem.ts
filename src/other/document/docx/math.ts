@@ -29,6 +29,7 @@ import {
     type MathLargeOperatorName,
     MathMatrix,
     type MathMatrixBrackets,
+    MathParagraph,
     MathPhantom,
 } from "docx/math";
 
@@ -102,7 +103,6 @@ const ACCENT_CHARS: Record<string, MathAccentName> = {
     "\u0305": "bar",
     "¯": "bar",
     "‾": "bar",
-    "\u203E": "bar",
     "\u030A": "ring",
     "˚": "ring",
     "\u20D7": "rightArrow",
@@ -159,7 +159,14 @@ function latexAnnotation(node: Element): string | null {
     if (!ann) return null;
     const encoding = (ann.getAttribute("encoding") || "").toLowerCase();
     if (encoding && !encoding.includes("tex")) return null;
-    const text = (ann.textContent || "").trim();
+    // WHY: `<br>` in annotation (marked breaks:true or foreign-content repair) stands in for a TeX newline.
+    let raw = "";
+    for (const child of Array.from(ann.childNodes)) {
+        if (child.nodeType === Node.TEXT_NODE) raw += child.nodeValue || "";
+        else if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName.toLowerCase() === "br") raw += "\n";
+        else raw += child.textContent || "";
+    }
+    const text = raw.trim();
     return text || null;
 }
 
@@ -596,6 +603,16 @@ function displayParagraph(children: Array<MathNode | TextRun>): Paragraph {
     });
 }
 
+function displayMathParagraph(math: MathNode): Paragraph {
+    return new Paragraph({
+        alignment: AlignmentType.CENTER,
+        keepLines: true,
+        spacing: { before: 120, after: 120 },
+        indent: { firstLine: 0 },
+        children: [new MathParagraph({ children: [math], alignment: "center" })],
+    });
+}
+
 export async function buildDisplayMatrixBlocks(mathEl: Element): Promise<Paragraph[] | null> {
     const rawMathText = (mathEl.textContent || "").trim();
     if (!hasMatrixElement(mathEl) && !latexAnnotation(mathEl) && hasLatexMatrixMarkup(rawMathText)) {
@@ -604,7 +621,7 @@ export async function buildDisplayMatrixBlocks(mathEl: Element): Promise<Paragra
     }
 
     const math = mathFromElement(mathEl);
-    if (math) return [displayParagraph([math])];
+    if (math) return [displayMathParagraph(math)];
     if (!rawMathText) return null;
     return [displayParagraph([new TextRun({ text: normalizeMathText(rawMathText) })])];
 }
@@ -614,24 +631,17 @@ export async function convertDisplayMathMatrixParagraph(pEl: HTMLElement): Promi
         if (n.nodeType === Node.TEXT_NODE) return (n.nodeValue || "").trim().length > 0;
         return true;
     });
-    if (children.length !== 1) {
-        const embeddedMath = pEl.querySelector("math");
-        if (embeddedMath && (hasMatrixElement(embeddedMath) || hasLatexMatrixMarkup(embeddedMath.textContent || "") || latexAnnotation(embeddedMath))) {
-            return await buildDisplayMatrixBlocks(embeddedMath);
-        }
-
-        const raw = (pEl.textContent || "").trim();
-        if (!raw || !hasLatexMatrixMarkup(raw)) return null;
-        const mathEl = reparseLatexMath(raw);
-        if (mathEl) return await buildDisplayMatrixBlocks(mathEl);
-        return null;
+    // Inline math mixed with surrounding text must stay inline via collectInline().
+    if (children.length !== 1) return null;
+    let el = children[0];
+    if (el.nodeType !== Node.ELEMENT_NODE) return null;
+    let tag = (el as HTMLElement).tagName.toLowerCase();
+    if (tag === "span" && el.childNodes.length === 1 && el.firstElementChild?.tagName.toLowerCase() === "math") {
+        el = el.firstElementChild;
+        tag = "math";
     }
-    const only = children[0];
-    if (only.nodeType !== Node.ELEMENT_NODE) return null;
-    const el = only as HTMLElement;
-    const tag = el.tagName.toLowerCase();
-    if (tag === "math") return await buildDisplayMatrixBlocks(el);
-    if (tag === "div" && (el.classList.contains("math-display") || el.classList.contains("katex-display"))) {
+    if (tag === "math") return await buildDisplayMatrixBlocks(el as HTMLElement);
+    if (tag === "div" && ((el as HTMLElement).classList.contains("math-display") || (el as HTMLElement).classList.contains("katex-display"))) {
         const mathEl = el.querySelector("math");
         if (mathEl) return await buildDisplayMatrixBlocks(mathEl);
     }

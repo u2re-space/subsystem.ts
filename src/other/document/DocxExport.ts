@@ -7,6 +7,7 @@ import {
     HeadingLevel,
     Math as MathNode,
     LevelFormat,
+    PageBreak,
     PageOrientation,
     Packer,
     Paragraph,
@@ -67,6 +68,15 @@ function textRunHyperlink(text: string): TextRun {
 
 function breakRun(): TextRun {
     return new TextRun({ break: 1 });
+}
+
+const PAGE_BREAK_AFTER_SELECTOR = ".pb, .np, .pagebreak, .newpage, .page-break, .new-page";
+
+function pageBreakParagraph(): Paragraph {
+    return new Paragraph({
+        spacing: { before: 0, after: 0 },
+        children: [new PageBreak()],
+    });
 }
 
 function collectInline(node: Node, style: InlineStyle, out: InlineChild[]): void {
@@ -320,7 +330,8 @@ function convertPre(preEl: HTMLElement): Paragraph[] {
 async function convertBlockNode(
     node: Node,
     listLevel: number,
-    ctx: ConvertContext
+    ctx: ConvertContext,
+    ignoreBreakClasses = false
 ): Promise<BlockChild[]> {
     if (node.nodeType === Node.TEXT_NODE) {
         const text = (node.nodeValue ?? "").trim();
@@ -332,6 +343,24 @@ async function convertBlockNode(
     if (node.nodeType !== Node.ELEMENT_NODE) return [];
     const el = node as HTMLElement;
     const tag = el.tagName.toLowerCase();
+
+    if (!ignoreBreakClasses) {
+        const isBreakAfter = el.matches(PAGE_BREAK_AFTER_SELECTOR);
+        const isPrintChapter = el.classList.contains("print-chapter");
+        const isBreakBefore = el.classList.contains("print-break-before") || isPrintChapter;
+        const isExplicitBreakAfter = el.classList.contains("print-break-after");
+        const isHeadingTag = headingLevelFromTag(tag) != null;
+        if (isBreakAfter || (isBreakBefore && !isHeadingTag) || isExplicitBreakAfter) {
+            if (ctx.firstH2AfterH1Pending) ctx.sawContentSinceLastH1 = true;
+            if (isBreakAfter && tag !== "hr" && !el.childElementCount && !(el.textContent || "").trim()) {
+                return [pageBreakParagraph()];
+            }
+            const inner = await convertBlockNode(node, listLevel, ctx, true);
+            if (isBreakBefore && !isHeadingTag) inner.unshift(pageBreakParagraph());
+            if (isBreakAfter || isExplicitBreakAfter) inner.push(pageBreakParagraph());
+            return inner;
+        }
+    }
 
     if (tag === "math") {
         const displayMatrix = await buildDisplayMatrixBlocks(el);
@@ -377,14 +406,16 @@ async function convertBlockNode(
     if (heading) {
         const isH1 = heading === HeadingLevel.HEADING_1;
         const isH2 = heading === HeadingLevel.HEADING_2;
+        const avoidBreak = el.classList.contains("print-section");
         const skipBreakForImmediateFirstH2 =
             isH2 && ctx.firstH2AfterH1Pending && !ctx.sawContentSinceLastH1;
         const shouldBreakBeforeH2 = isH2 && ctx.blockIndex > 0 && !skipBreakForImmediateFirstH2;
         const wantsPageBreakBefore =
-            (ctx.chapterByH1 && isH1 && ctx.blockIndex > 0) ||
-            shouldBreakBeforeH2 ||
-            el.classList.contains("print-chapter") ||
-            el.classList.contains("print-break-before");
+            !avoidBreak &&
+            ((ctx.chapterByH1 && isH1 && ctx.blockIndex > 0) ||
+                shouldBreakBeforeH2 ||
+                el.classList.contains("print-chapter") ||
+                el.classList.contains("print-break-before"));
 
         if (isH1) {
             ctx.firstH2AfterH1Pending = true;
@@ -422,7 +453,7 @@ async function convertBlockNode(
 
     if (tag === "hr") {
         if (ctx.firstH2AfterH1Pending) ctx.sawContentSinceLastH1 = true;
-        return [
+        const blocks: BlockChild[] = [
             new Paragraph({
                 thematicBreak: true,
                 border: {
@@ -431,6 +462,11 @@ async function convertBlockNode(
                 spacing: { before: 200, after: 200 },
             }),
         ];
+        const next = el.nextElementSibling;
+        if (next && headingLevelFromTag(next.tagName.toLowerCase()) != null) {
+            blocks.push(pageBreakParagraph());
+        }
+        return blocks;
     }
 
     if (tag === "blockquote") {

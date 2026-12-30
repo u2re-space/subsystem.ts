@@ -26,7 +26,8 @@ export const settingsTextField = (
     label: string,
     path: string,
     placeholder = "",
-    type = "text"
+    type = "text",
+    inputMode = ""
 ): HTMLElement => {
     const wrap = document.createElement("label");
     wrap.className = "field";
@@ -37,6 +38,10 @@ export const settingsTextField = (
     input.type = type;
     input.autocomplete = "off";
     input.setAttribute("data-field", path);
+    if (inputMode) {
+        input.inputMode = inputMode;
+        input.setAttribute("inputmode", inputMode);
+    }
     if (placeholder) input.placeholder = placeholder;
     wrap.append(span, input);
     return wrap;
